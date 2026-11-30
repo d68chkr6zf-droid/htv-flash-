@@ -117,7 +117,10 @@ function bgDrawFloor(theme, W = 1200, H = 1600) {
   return c;
 }
 async function bgList(theme = currentThemeId(), kind = 'wall') {
-  if (kind === 'scene') return (await bgLoadCustom()).filter((b) => b.theme === theme && b.kind === 'scene');
+  if (kind === 'scene') {
+    const photos = (BG_PHOTOS[theme] || []).map((s) => ({ id: `photo:${theme}:${s.key}`, theme, kind, name: s.name, credit: s.credit, builtin: true }));
+    return photos.concat((await bgLoadCustom()).filter((b) => b.theme === theme && b.kind === 'scene'));
+  }
   const list = (BG_SCENES[theme] || []).map((s) => ({ id: `app:${theme}:${kind}:${s.key}`, theme, kind, name: s.name, builtin: true }));
   list.push({ id: `app:${theme}:${kind}`, theme, kind, name: 'Fond HTV Flash', builtin: true });
   (await bgLoadCustom()).filter((b) => b.theme === theme && b.kind === kind).forEach((b) => list.push(b));
@@ -127,7 +130,12 @@ async function bgImage(id) {
   if (!id) return null;
   if (bgImgCache.has(id)) return bgImgCache.get(id);
   let img;
-  if (id.startsWith('app:')) {
+  if (id.startsWith('photo:')) {
+    const [, theme, key] = id.split(':');
+    const s = (BG_PHOTOS[theme] || []).find((x) => x.key === key);
+    if (!s) return null;
+    img = await createImageBitmap(await (await fetch(s.src)).blob());
+  } else if (id.startsWith('app:')) {
     const [, theme, kind, scene] = id.split(':');
     img = (scene && bgSceneDraw(theme, scene, kind)) || (kind === 'wall' ? bgDrawWall(theme) : bgDrawFloor(theme));
   } else {
@@ -326,7 +334,7 @@ async function renderBgSettings() {
   sel.innerHTML = THEMES.filter((t) => t.id !== 'auto').map((t) => `<option value="${t.id}"${t.id === bgSetTheme ? ' selected' : ''}>${t.emoji} ${esc(t.name)}</option>`).join('');
   const box = async (kind) => {
     const list = await bgList(bgSetTheme, kind);
-    const items = await Promise.all(list.map(async (b) => `<div class="bg-set-item"><img src="${await bgPreviewUrl(b.id)}" alt=""><span class="small">${esc(b.name)}</span>${b.builtin ? '' : `<button type="button" class="btn btn-ghost bg-del" data-bg-del="${b.id}">🗑️</button>`}</div>`));
+    const items = await Promise.all(list.map(async (b) => `<div class="bg-set-item"><img src="${await bgPreviewUrl(b.id)}" alt=""><span class="small">${esc(b.name)}${b.credit ? `<br><span class="muted">Photo : ${esc(b.credit)}</span>` : ''}</span>${b.builtin ? '' : `<button type="button" class="btn btn-ghost bg-del" data-bg-del="${b.id}">🗑️</button>`}</div>`));
     return items.join('');
   };
   $('#set-bg-scenes').innerHTML = await box('scene');

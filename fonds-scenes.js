@@ -5,6 +5,13 @@
 const BG_SCENES = {
   noel: [{ key: 'salon', name: 'Salon de Noël' }],
 };
+// vraies photos de pièces, en « décor complet » (licence Unsplash : usage commercial autorisé)
+const BG_PHOTOS = {
+  noel: [
+    { key: 'cheminee', name: 'Salon, sapin et cheminée', src: 'fonds/noel/salon-cheminee.jpg', credit: 'Kyle Head, Unsplash' },
+    { key: 'sapin', name: 'Grand sapin illuminé', src: 'fonds/noel/salon-sapin.jpg', credit: 'Vidar Nordli-Mathisen, Unsplash' },
+  ],
+};
 
 function bgSceneDraw(theme, key, kind) {
   if (theme === 'noel' && key === 'salon') return kind === 'wall' ? sceneNoelSalonWall() : sceneNoelSalonFloor();
