@@ -1,0 +1,387 @@
+/* =========================================================
+   HTV Flash : fonds verts (incrustation)
+   Le studio a un mur vert (3 m × 2 m) et un sol vert (3 m × 4 m).
+   Le vert du mur est remplacé par une image de mur, le vert du sol par une image de sol
+   posée en perspective. Chaque thème a ses fonds (fournis par l'appli + ceux ajoutés dans les Réglages).
+   ========================================================= */
+
+const BG_DIR = 'Fonds HTV';
+const bgState = { wall: '', floor: '' }; // choix de la séance en cours (id de fond, '' = sans)
+let bgCustom = null; // [{ id, theme, kind: 'wall'|'floor', name, blob }]
+const bgImgCache = new Map();
+
+const bgSeam = () => Number(settings.bgSeam ?? 52); // hauteur de la jonction mur/sol, en % de la hauteur de la photo
+const bgTol = () => Number(settings.bgTol ?? 50); // force du détourage (0 à 100)
+const bgActive = () => Boolean(bgState.wall || bgState.floor);
+const bgKey = () => `${bgState.wall}|${bgState.floor}|${bgSeam()}|${bgTol()}`;
+
+async function bgLoadCustom() {
+  if (bgCustom) return bgCustom;
+  try { bgCustom = (await db.get('bgs')) || []; } catch { bgCustom = []; }
+  return bgCustom;
+}
+async function bgSaveCustom() { try { await db.set('bgs', bgCustom); } catch (e) { console.warn(e); } }
+
+/* ---------- Fonds fournis par l'appli, dessinés pour chaque thème ---------- */
+const BG_ART = {
+  classique: { wall: ['#2a2214', '#0a0a0a'], dots: ['#d4af37', '#f5e6b3', '#fff'], floor: 'marble', fc: ['#141414', '#262019'], fs: ['#d4af37'] },
+  clair: { wall: ['#ffffff', '#e7e2d8'], dots: ['#ffffff', '#f0e6d2'], floor: 'planks', fc: ['#e9dcc5', '#d6c3a3'] },
+  hiver: { wall: ['#3e6a96', '#0d1f33'], dots: ['#ffffff', '#cfeaff', '#8fd3ff'], floor: 'snow', fc: ['#f4f9ff', '#d5e6f5'] },
+  printemps: { wall: ['#fde9f0', '#cfeccc'], dots: ['#ec6f9e', '#ffffff', '#ffd1e3'], floor: 'grass', fc: ['#79b863', '#4f8f3e'], fs: ['#ffffff', '#ffd84d', '#ec6f9e'] },
+  ete: { wall: ['#7fdcf0', '#ffe8b8'], dots: ['#ffffff', '#fff3c4'], floor: 'sand', fc: ['#f1d9a6', '#dcbc80'], fs: ['#ffffff'] },
+  automne: { wall: ['#9a4a16', '#2a1608'], dots: ['#ff9a2e', '#ffd28a', '#c8451c'], floor: 'leaves', fc: ['#5a3a1c', '#3d2611'], fs: ['#ff9a2e', '#c8451c', '#e8b04b', '#8a3b12'] },
+  halloween: { wall: ['#4a2468', '#0e0a12'], dots: ['#ff7b00', '#8f3fd1', '#ffb35c'], floor: 'tiles', fc: ['#2a2430', '#16121a'], fs: ['#ff7b00'] },
+  noel: { wall: ['#8e1a28', '#0f2a1a'], dots: ['#e8b04b', '#fff4d6', '#ff5d5d', '#7fe08a'], floor: 'snow', fc: ['#fbfdff', '#dfe9f2'], fs: ['#e8b04b'] },
+  'nouvel-an': { wall: ['#262b66', '#05060f'], dots: ['#e9c46a', '#ffffff', '#b8c0ff'], floor: 'marble', fc: ['#0b0c16', '#1a1c33'], fs: ['#e9c46a', '#ffffff', '#b8c0ff'] },
+  'saint-valentin': { wall: ['#d63a74', '#3b0a1e'], dots: ['#ff8fb8', '#ffffff', '#ffd1e0'], floor: 'planks', fc: ['#f4d6de', '#e2b5c2'], fs: ['#c2185b', '#ff5d8f'] },
+  paques: { wall: ['#efe7ff', '#fff3c9'], dots: ['#8b6fe0', '#ffc94a', '#ffffff'], floor: 'grass', fc: ['#9ad07f', '#6aa955'], fs: ['#ffc94a', '#ffffff', '#c7b4ff'] },
+  mariage: { wall: ['#ffffff', '#efe3d3'], dots: ['#ffffff', '#f3e3c8', '#d8b4a0'], floor: 'marble', fc: ['#fbf8f3', '#e9e0d2'], fs: ['#d8b4a0', '#ffffff'] },
+};
+function bgRand(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
+function bgDrawWall(theme, W = 1500, H = 1000) {
+  const a = BG_ART[theme] || BG_ART.classique;
+  const c = Object.assign(document.createElement('canvas'), { width: W, height: H });
+  const x = c.getContext('2d');
+  const g = x.createRadialGradient(W / 2, H * 0.45, 50, W / 2, H * 0.5, W * 0.75);
+  g.addColorStop(0, a.wall[0]); g.addColorStop(1, a.wall[1]);
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  const r = bgRand(theme.length * 977 + 13);
+  x.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 90; i++) { // bokeh
+    const px = r() * W, py = r() * H * 0.9, rad = 12 + r() * 60;
+    const col = a.dots[i % a.dots.length];
+    const rg = x.createRadialGradient(px, py, 0, px, py, rad);
+    rg.addColorStop(0, col); rg.addColorStop(0.65, col); rg.addColorStop(1, 'transparent');
+    x.globalAlpha = 0.08 + r() * 0.22;
+    x.fillStyle = rg; x.beginPath(); x.arc(px, py, rad, 0, 7); x.fill();
+  }
+  x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1;
+  const v = x.createLinearGradient(0, 0, 0, H); // léger assombrissement en bas, vers le sol
+  v.addColorStop(0.6, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.28)');
+  x.fillStyle = v; x.fillRect(0, 0, W, H);
+  return c;
+}
+function bgDrawFloor(theme, W = 1200, H = 1600) {
+  const a = BG_ART[theme] || BG_ART.classique;
+  const c = Object.assign(document.createElement('canvas'), { width: W, height: H });
+  const x = c.getContext('2d');
+  const r = bgRand(theme.length * 131 + 7);
+  const lg = x.createLinearGradient(0, 0, 0, H);
+  lg.addColorStop(0, a.fc[1]); lg.addColorStop(1, a.fc[0]);
+  x.fillStyle = lg; x.fillRect(0, 0, W, H);
+  const noise = (n, col, size, alpha) => { x.fillStyle = col; for (let i = 0; i < n; i++) { x.globalAlpha = r() * alpha; x.fillRect(r() * W, r() * H, size * (0.5 + r()), size * (0.5 + r())); } x.globalAlpha = 1; };
+  if (a.floor === 'planks') {
+    const pw = W / 8;
+    for (let i = 0; i < 8; i++) {
+      for (let y = -r() * 400; y < H; y += 380 + r() * 200) {
+        x.fillStyle = `rgba(${r() < 0.5 ? '0,0,0' : '255,255,255'},${0.04 + r() * 0.06})`;
+        x.fillRect(i * pw, y, pw, 400);
+        x.fillStyle = 'rgba(0,0,0,.18)'; x.fillRect(i * pw, y, pw, 3);
+      }
+      x.fillStyle = 'rgba(0,0,0,.22)'; x.fillRect(i * pw, 0, 3, H);
+    }
+    x.strokeStyle = 'rgba(0,0,0,.06)';
+    for (let i = 0; i < 260; i++) { const px = r() * W; x.beginPath(); x.moveTo(px, r() * H); x.lineTo(px + (r() - 0.5) * 6, r() * H); x.stroke(); }
+  } else if (a.floor === 'tiles' || a.floor === 'marble') {
+    const n = a.floor === 'tiles' ? 6 : 4, tw = W / n, th = tw;
+    for (let i = 0; i < n; i++) for (let j = 0; j * th < H; j++) {
+      x.fillStyle = (i + j) % 2 ? a.fc[0] : a.fc[1]; x.fillRect(i * tw, j * th, tw, th);
+      if (a.floor === 'marble') { x.strokeStyle = 'rgba(255,255,255,.08)'; x.lineWidth = 2; x.beginPath(); x.moveTo(i * tw + r() * tw, j * th); x.bezierCurveTo(i * tw + r() * tw, j * th + th / 3, i * tw + r() * tw, j * th + th / 2, i * tw + r() * tw, j * th + th); x.stroke(); }
+    }
+    x.strokeStyle = a.fs ? a.fs[0] : 'rgba(0,0,0,.4)'; x.globalAlpha = 0.5; x.lineWidth = 3;
+    for (let i = 1; i < n; i++) { x.beginPath(); x.moveTo(i * tw, 0); x.lineTo(i * tw, H); x.stroke(); }
+    for (let j = 1; j * th < H; j++) { x.beginPath(); x.moveTo(0, j * th); x.lineTo(W, j * th); x.stroke(); }
+    x.globalAlpha = 1;
+  } else if (a.floor === 'snow') {
+    noise(5000, '#ffffff', 6, 0.9); noise(1500, '#b8cde0', 5, 0.35);
+    for (let i = 0; i < 40; i++) { const rg = x.createRadialGradient(r() * W, r() * H, 0, r() * W, r() * H, 200); rg.addColorStop(0, 'rgba(255,255,255,.5)'); rg.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = rg; x.fillRect(0, 0, W, H); }
+  } else if (a.floor === 'grass') {
+    for (let i = 0; i < 9000; i++) { x.strokeStyle = r() < 0.5 ? a.fc[0] : a.fc[1]; x.globalAlpha = 0.6; const px = r() * W, py = r() * H; x.beginPath(); x.moveTo(px, py); x.lineTo(px + (r() - 0.5) * 8, py - 10 - r() * 14); x.stroke(); }
+    x.globalAlpha = 1;
+  } else if (a.floor === 'sand') {
+    noise(9000, '#fff4d6', 3, 0.6); noise(5000, '#b8935a', 3, 0.35);
+  } else if (a.floor === 'leaves') {
+    noise(3000, '#2a1608', 5, 0.5);
+  }
+  if (a.fs) { // éléments éparpillés (pétales, feuilles, confettis…)
+    const count = a.floor === 'leaves' ? 420 : a.floor === 'grass' ? 160 : 120;
+    for (let i = 0; i < count; i++) {
+      x.save(); x.translate(r() * W, r() * H); x.rotate(r() * 7);
+      x.fillStyle = a.fs[i % a.fs.length]; x.globalAlpha = 0.75 + r() * 0.25;
+      const s = a.floor === 'leaves' ? 14 + r() * 16 : 4 + r() * 6;
+      x.beginPath(); x.ellipse(0, 0, s, s * 0.55, 0, 0, 7); x.fill(); x.restore();
+    }
+  }
+  return c;
+}
+async function bgList(theme = currentThemeId(), kind = 'wall') {
+  const list = [{ id: `app:${theme}:${kind}`, theme, kind, name: 'Fond HTV Flash', builtin: true }];
+  (await bgLoadCustom()).filter((b) => b.theme === theme && b.kind === kind).forEach((b) => list.push(b));
+  return list;
+}
+async function bgImage(id) {
+  if (!id) return null;
+  if (bgImgCache.has(id)) return bgImgCache.get(id);
+  let img;
+  if (id.startsWith('app:')) {
+    const [, theme, kind] = id.split(':');
+    img = kind === 'wall' ? bgDrawWall(theme) : bgDrawFloor(theme);
+  } else {
+    const b = (await bgLoadCustom()).find((x) => x.id === id);
+    if (!b) return null;
+    img = await createImageBitmap(b.blob);
+  }
+  bgImgCache.set(id, img);
+  return img;
+}
+async function bgPreviewUrl(id) {
+  const img = await bgImage(id);
+  if (!img) return '';
+  const w = 240, h = Math.round((img.height / img.width) * w);
+  const c = Object.assign(document.createElement('canvas'), { width: w, height: h });
+  c.getContext('2d').drawImage(img, 0, 0, w, h);
+  return c.toDataURL('image/jpeg', 0.8);
+}
+
+/* ---------- Incrustation ---------- */
+function bgDrawScene(ctx, W, H, wall, floor) {
+  const seamY = Math.round((H * bgSeam()) / 100);
+  if (wall) { // mur : couvre la zone au-dessus de la jonction, calé en bas
+    const s = Math.max(W / wall.width, seamY / wall.height);
+    const dw = wall.width * s, dh = wall.height * s;
+    ctx.drawImage(wall, (W - dw) / 2, seamY - dh, dw, dh);
+  }
+  if (floor) { // sol 3 m × 4 m : le haut de l'image touche le mur, le bas vient vers l'appareil
+    const rows = H - seamY, far = 2.4;
+    for (let y = 0; y < rows; y++) {
+      const t = (y + 0.5) / rows;
+      const z = 1 / (1 / far + t * (1 - 1 / far));
+      const v = (far - z) / (far - 1);
+      const rowW = W * (far / z) / 1; // largeur du mur à la jonction, plus large vers l'avant
+      ctx.drawImage(floor, 0, Math.min(floor.height - 1, v * floor.height), floor.width, 1, (W - rowW) / 2, seamY + y, rowW, 1.6);
+    }
+  }
+  return seamY;
+}
+function bgKeyPixels(photo, scene, W, H, seamY, hasWall, hasFloor) {
+  const p = photo.data, s = scene.data;
+  const tol = bgTol() / 100;
+  const lo = 0.26 - tol * 0.2, hi = lo + 0.16;
+  const y0 = hasWall ? 0 : seamY, y1 = hasFloor ? H : seamY;
+  for (let y = y0; y < y1; y++) {
+    let i = y * W * 4;
+    for (let xx = 0; xx < W; xx++, i += 4) {
+      const r = p[i], g = p[i + 1], b = p[i + 2];
+      const m = r > b ? r : b;
+      if (g <= m) continue;
+      const k = (g - m) / g;
+      let a = (k - lo) / (hi - lo);
+      a = a < 0 ? 0 : a > 1 ? 1 : a;
+      const bright = (g - 25) / 35; // pas de détourage dans le noir (cheveux, ombres profondes)
+      if (bright < 1) a *= bright < 0 ? 0 : bright;
+      if (k > lo * 0.5) p[i + 1] = m + (g - m) * 0.15; // retire le reflet vert sur les bords
+      if (a > 0) {
+        const ia = 1 - a;
+        p[i] = p[i] * ia + s[i] * a;
+        p[i + 1] = p[i + 1] * ia + s[i + 1] * a;
+        p[i + 2] = b * ia + s[i + 2] * a;
+      }
+    }
+  }
+}
+// dessine la photo (canvas, image…) avec les fonds choisis ; renvoie un canvas
+async function bgComposite(src, W, H) {
+  const [wall, floor] = await Promise.all([bgImage(bgState.wall), bgImage(bgState.floor)]);
+  const c = Object.assign(document.createElement('canvas'), { width: W, height: H });
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(src, 0, 0, W, H);
+  if (!wall && !floor) return c;
+  const sc = Object.assign(document.createElement('canvas'), { width: W, height: H });
+  const sctx = sc.getContext('2d');
+  const seamY = bgDrawScene(sctx, W, H, wall, floor);
+  const pd = ctx.getImageData(0, 0, W, H);
+  bgKeyPixels(pd, sctx.getImageData(0, 0, W, H), W, H, seamY, Boolean(wall), Boolean(floor));
+  ctx.putImageData(pd, 0, 0);
+  return c;
+}
+// photo en grand (JPEG ou aperçu du RAW), redressée, limitée à maxSide pixels
+async function bgPhotoCanvas(photo, maxSide = 4500) {
+  const { blob, orientation } = await displaySource(photo);
+  const probe = await createImageBitmap(blob, photo.rawOnly ? { imageOrientation: 'none' } : {});
+  const s = Math.min(1, maxSide / Math.max(probe.width, probe.height));
+  const bw = Math.round(probe.width * s), bh = Math.round(probe.height * s);
+  const rot = orientation === 6 || orientation === 8;
+  const c = Object.assign(document.createElement('canvas'), { width: rot ? bh : bw, height: rot ? bw : bh });
+  const ctx = c.getContext('2d');
+  if (photo.rawOnly) {
+    if (orientation === 6) { ctx.translate(c.width, 0); ctx.rotate(Math.PI / 2); }
+    else if (orientation === 8) { ctx.translate(0, c.height); ctx.rotate(-Math.PI / 2); }
+    else if (orientation === 3) { ctx.translate(c.width, c.height); ctx.rotate(Math.PI); }
+  }
+  ctx.drawImage(probe, 0, 0, bw, bh);
+  probe.close && probe.close();
+  return c;
+}
+// fichier JPEG « …_fond.jpg » à copier dans le dossier du client
+async function bgRenderFile(photo) {
+  const src = await bgPhotoCanvas(photo);
+  const out = await bgComposite(src, src.width, src.height);
+  const blob = await new Promise((r) => out.toBlob(r, 'image/jpeg', 0.92));
+  return new File([blob], `${stem(photo.name)}_fond.jpg`, { type: 'image/jpeg' });
+}
+
+/* ---------- Aperçu sur les vignettes de l'étape 2 ---------- */
+const bgThumbJobs = new Map();
+async function bgThumbFor(photo) {
+  if (!bgActive() || !photo.thumb) return photo.thumb || '';
+  const key = bgKey();
+  if (photo.bgThumb && photo.bgThumb.key === key) return photo.bgThumb.url;
+  const job = `${photo.id}|${key}`;
+  if (bgThumbJobs.has(job)) return bgThumbJobs.get(job);
+  const pr = (async () => {
+    const img = new Image();
+    img.src = photo.thumb;
+    await img.decode();
+    const c = await bgComposite(img, img.naturalWidth, img.naturalHeight);
+    const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.82));
+    if (photo.bgThumb) URL.revokeObjectURL(photo.bgThumb.url);
+    photo.bgThumb = { key, url: URL.createObjectURL(blob) };
+    return photo.bgThumb.url;
+  })().finally(() => bgThumbJobs.delete(job));
+  bgThumbJobs.set(job, pr);
+  return pr;
+}
+async function bgRefreshTiles() {
+  const imgs = $$('#form-grid img[data-pid]');
+  for (const img of imgs) {
+    const photo = session.photos.find((p) => p.id === img.dataset.pid);
+    if (!photo || !photo.thumb) continue;
+    try { const url = await bgThumbFor(photo); if (url) img.src = url; } catch (e) { console.warn(e); }
+  }
+}
+
+/* ---------- Barre de choix des fonds (étape 2) ---------- */
+async function renderBgBar() {
+  const bar = $('#bg-bar');
+  if (!bar) return;
+  const theme = currentThemeId();
+  const th = THEMES.find((t) => t.id === theme);
+  const [walls, floors] = await Promise.all([bgList(theme, 'wall'), bgList(theme, 'floor')]);
+  if (bgState.wall && !walls.some((b) => b.id === bgState.wall)) bgState.wall = '';
+  if (bgState.floor && !floors.some((b) => b.id === bgState.floor)) bgState.floor = '';
+  $('#bg-theme').textContent = th ? `${th.emoji} ${th.name}` : '';
+  const row = async (list, kind) => {
+    const cur = bgState[kind];
+    const items = await Promise.all(list.map(async (b) => `<button type="button" class="bg-opt${cur === b.id ? ' on' : ''}" data-bg-kind="${kind}" data-bg-id="${b.id}" title="${esc(b.name)}"><img src="${await bgPreviewUrl(b.id)}" alt=""></button>`));
+    return `<button type="button" class="bg-opt bg-none${cur ? '' : ' on'}" data-bg-kind="${kind}" data-bg-id="">Vert<br>d'origine</button>${items.join('')}`;
+  };
+  $('#bg-walls').innerHTML = await row(walls, 'wall');
+  $('#bg-floors').innerHTML = await row(floors, 'floor');
+  $('#bg-seam').value = bgSeam();
+  $('#bg-fine').hidden = !bgActive();
+}
+function bindBgBar() {
+  $('#bg-bar').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-bg-kind]');
+    if (!b) return;
+    bgState[b.dataset.bgKind] = b.dataset.bgId;
+    $$(`#bg-bar [data-bg-kind="${b.dataset.bgKind}"]`).forEach((x) => x.classList.toggle('on', x === b));
+    $('#bg-fine').hidden = !bgActive();
+    bgRefreshTiles();
+  });
+  let t;
+  $('#bg-seam').addEventListener('input', (e) => {
+    settings.bgSeam = Number(e.target.value); saveSettings();
+    clearTimeout(t); t = setTimeout(bgRefreshTiles, 120);
+  });
+}
+
+/* ---------- Réglages : fonds personnels (PNG/JPG) par thème ---------- */
+let bgSetTheme = '';
+async function renderBgSettings() {
+  const sel = $('#set-bg-theme');
+  if (!sel) return;
+  if (!bgSetTheme) bgSetTheme = currentThemeId();
+  sel.innerHTML = THEMES.filter((t) => t.id !== 'auto').map((t) => `<option value="${t.id}"${t.id === bgSetTheme ? ' selected' : ''}>${t.emoji} ${esc(t.name)}</option>`).join('');
+  const box = async (kind) => {
+    const list = await bgList(bgSetTheme, kind);
+    const items = await Promise.all(list.map(async (b) => `<div class="bg-set-item"><img src="${await bgPreviewUrl(b.id)}" alt=""><span class="small">${esc(b.name)}</span>${b.builtin ? '' : `<button type="button" class="btn btn-ghost bg-del" data-bg-del="${b.id}">🗑️</button>`}</div>`));
+    return items.join('');
+  };
+  $('#set-bg-walls').innerHTML = await box('wall');
+  $('#set-bg-floors').innerHTML = await box('floor');
+  $('#set-bg-tol').value = bgTol();
+}
+async function bgAddFiles(files, kind) {
+  await bgLoadCustom();
+  let n = 0;
+  for (const f of files) {
+    if (!/^image\/(png|jpeg|webp)$/.test(f.type)) continue;
+    const blob = new Blob([await f.arrayBuffer()], { type: f.type });
+    bgCustom.push({ id: `c${Date.now()}${n}`, theme: bgSetTheme, kind, name: stem(f.name), blob, file: f.name });
+    n++;
+  }
+  await bgSaveCustom();
+  renderBgSettings();
+  toast(n ? `${n} ${kind === 'wall' ? 'mur(s)' : 'sol(s)'} ajouté(s) au thème ✅` : 'Choisissez des images PNG ou JPG.');
+  if (n) bgBackupToFolder();
+}
+async function bgDelete(id) {
+  await bgLoadCustom();
+  const b = bgCustom.find((x) => x.id === id);
+  if (!b || !(await confirmBox('Supprimer ce fond ?', `« ${b.name} » ne sera plus proposé pour ce thème.`, 'Oui, supprimer'))) return;
+  bgCustom = bgCustom.filter((x) => x.id !== id);
+  bgImgCache.delete(id);
+  await bgSaveCustom();
+  renderBgSettings();
+  try { // retire aussi la copie du dossier des clients
+    if (rootHandle && (await rootHandle.queryPermission({ mode: 'readwrite' })) === 'granted') {
+      const d = await (await (await rootHandle.getDirectoryHandle(BG_DIR)).getDirectoryHandle(b.theme)).getDirectoryHandle(b.kind === 'wall' ? 'murs' : 'sols');
+      await d.removeEntry(b.file || `${b.name}.png`);
+    }
+  } catch { /* pas de copie */ }
+}
+// copie des fonds personnels dans le dossier des clients : ils reviennent après une réinstallation
+async function bgBackupToFolder() {
+  try {
+    if (!rootHandle || (await rootHandle.queryPermission({ mode: 'readwrite' })) !== 'granted') return;
+    const top = await rootHandle.getDirectoryHandle(BG_DIR, { create: true });
+    for (const b of await bgLoadCustom()) {
+      const d = await (await top.getDirectoryHandle(b.theme, { create: true })).getDirectoryHandle(b.kind === 'wall' ? 'murs' : 'sols', { create: true });
+      const name = b.file || `${b.name}.${b.blob.type === 'image/jpeg' ? 'jpg' : 'png'}`;
+      try { await d.getFileHandle(name); continue; } catch { /* à copier */ }
+      const w = await (await d.getFileHandle(name, { create: true })).createWritable();
+      await w.write(b.blob); await w.close();
+    }
+  } catch (e) { console.warn('sauvegarde des fonds', e); }
+}
+async function bgRestoreFromFolder() {
+  try {
+    const top = await rootHandle.getDirectoryHandle(BG_DIR);
+    await bgLoadCustom();
+    let n = 0;
+    for await (const [theme, td] of top.entries()) {
+      if (td.kind !== 'directory') continue;
+      for (const [sub, kind] of [['murs', 'wall'], ['sols', 'floor']]) {
+        let d; try { d = await td.getDirectoryHandle(sub); } catch { continue; }
+        for await (const [name, fh] of d.entries()) {
+          if (fh.kind !== 'file' || !/\.(png|jpe?g|webp)$/i.test(name)) continue;
+          if (bgCustom.some((b) => b.theme === theme && b.kind === kind && b.file === name)) continue;
+          const f = await fh.getFile();
+          bgCustom.push({ id: `c${Date.now()}${n}`, theme, kind, name: stem(name), file: name, blob: new Blob([await f.arrayBuffer()], { type: f.type || 'image/png' }) });
+          n++;
+        }
+      }
+    }
+    if (n) { await bgSaveCustom(); toast(`${n} fond(s) vert(s) récupéré(s) depuis le dossier ✅`, 4000); }
+  } catch { /* pas de dossier de fonds */ }
+}
+function bindBgSettings() {
+  $('#set-bg-theme').addEventListener('change', (e) => { bgSetTheme = e.target.value; renderBgSettings(); });
+  $('#set-bg-add-wall').addEventListener('click', () => $('#input-bg-wall').click());
+  $('#set-bg-add-floor').addEventListener('click', () => $('#input-bg-floor').click());
+  $('#input-bg-wall').addEventListener('change', (e) => { bgAddFiles([...e.target.files], 'wall'); e.target.value = ''; });
+  $('#input-bg-floor').addEventListener('change', (e) => { bgAddFiles([...e.target.files], 'floor'); e.target.value = ''; });
+  $('#set-bg-lists').addEventListener('click', (e) => { const b = e.target.closest('[data-bg-del]'); if (b) bgDelete(b.dataset.bgDel); });
+  $('#set-bg-tol').addEventListener('change', (e) => { settings.bgTol = Number(e.target.value); saveSettings(); });
+}

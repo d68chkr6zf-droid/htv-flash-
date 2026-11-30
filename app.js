@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.8.9';
+const APP_VERSION = '1.9.0';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -485,6 +485,9 @@ async function pumpThumbs() {
     makeThumb(photo, 360).then((url) => {
       photo.thumb = url;
       $$(`img[data-pid="${photo.id}"]`).forEach((el) => { el.src = url; });
+      if (bgActive() && current === 'wizard' && wiz.step === 2) {
+        bgThumbFor(photo).then((u) => { $$(`#form-grid img[data-pid="${photo.id}"]`).forEach((el) => { el.src = u; }); }).catch(() => {});
+      }
     }).catch(() => { photo.thumbFailed = true; img.replaceWith(Object.assign(document.createElement('span'), { className: 'ph-raw', textContent: ext(photo.name).toUpperCase() })); })
       .finally(() => { thumbRunning--; pumpThumbs(); });
   }
@@ -623,6 +626,7 @@ function renderSelection() {
   session.photos.forEach((p) => frag.appendChild(photoTile(p, { selectable: true, list: session.photos })));
   grid.appendChild(frag);
   updateSelCount();
+  renderBgBar().then(bgRefreshTiles).catch((e) => console.warn('fonds', e));
 }
 function updateSelCount() {
   $('#sel-count').textContent = session.photos.filter((p) => p.selected).length;
@@ -691,6 +695,8 @@ async function chooseRoot() {
     renderFolderNames();
     toast(`Dossier « ${rootHandle.name} » enregistré`);
     await offerRestoreFromFolder();
+    await bgRestoreFromFolder();
+    bgBackupToFolder();
     return true;
   } catch (e) {
     if (e.name !== 'AbortError') toast('Impossible de choisir ce dossier.');
@@ -796,17 +802,22 @@ async function syncClientFile(c) {
   try { const dir = await clientDir(c); if (dir) await writeClientFiles(c, dir); } catch (e) { console.warn(e); }
 }
 
-async function copyPhotosTo(dir, photos, label) {
+async function copyPhotosTo(dir, photos, label, withBg = false) {
   const todo = await dir.getDirectoryHandle('1-A-retoucher', { create: true });
   await dir.getDirectoryHandle('2-Retouchees', { create: true });
   const names = [];
-  const total = photos.reduce((n, p) => n + 1 + (p.raw ? 1 : 0), 0);
+  const total = photos.reduce((n, p) => n + 1 + (p.raw ? 1 : 0) + (withBg ? 1 : 0), 0);
   let done = 0;
   for (const p of photos) {
     busy(true, `${label} ${done + 1} / ${total}`, done / total);
     names.push(await copyFile(todo, p.file));
     done++;
     if (p.raw) { busy(true, `${label} ${done + 1} / ${total}`, done / total); await copyFile(todo, p.raw); done++; }
+    if (withBg) { // version avec le fond choisi, à côté de l'original
+      busy(true, `Pose du fond sur la photo ${names.length} / ${photos.length}`, done / total);
+      try { await copyFile(todo, await bgRenderFile(p)); } catch (e) { console.warn('fond', e); toast(`Fond non appliqué sur ${p.name}`, 3500); }
+      done++;
+    }
   }
   return names;
 }
@@ -930,6 +941,7 @@ function newSession({ keepPhotos = false } = {}) {
   $$('#client-form input').forEach((i) => i.classList.remove('invalid'));
   wiz.consent = null;
   wiz.savedId = null;
+  bgState.wall = ''; bgState.floor = '';
   wiz.pendingSave = false;
   payState.clientId = '';
   payState.formula = null;
@@ -996,7 +1008,7 @@ async function saveClient(rootArg) {
   busy(true, 'Création du dossier…', 0);
   try {
     const dir = await uniqueDir(root, base);
-    const names = await copyPhotosTo(dir, sel, 'Copie de la photo');
+    const names = await copyPhotosTo(dir, sel, 'Copie de la photo', bgActive());
     const c = {
       id: `c${Date.now()}`,
       ...d,
@@ -1456,6 +1468,7 @@ async function loadDetailPhotos(c, ask) {
    Réglages
    --------------------------------------------------------- */
 function renderSettings() {
+  renderBgSettings().catch((e) => console.warn(e));
   $('#theme-grid').innerHTML = THEMES.map((t) => `
     <button class="theme-opt${settings.theme === t.id ? ' on' : ''}" data-theme-id="${t.id}"
       style="--sw-bg:${t.id === 'auto' ? 'conic-gradient(#0d1f33,#dff3d9,#5fd0e6,#7a3a12,#0d1f33)' : t.bg};--sw-bg2:${t.bg2};--sw-text:${t.text}">
@@ -1655,6 +1668,8 @@ function bind() {
   $('#btn-done-home').addEventListener('click', () => askWipeCard());
   $('#wipe-cancel').addEventListener('click', () => { $('#wipe').hidden = true; });
   $('#congrats-home').addEventListener('click', congratsHome);
+  bindBgBar();
+  bindBgSettings();
   $('#btn-home-wipe').addEventListener('click', homeWipeCard);
   $('#reg-keys').addEventListener('click', (e) => { const b = e.target.closest('[data-rk]'); if (b) caisseKey(b.dataset.rk); });
   $('#reg-cancel').addEventListener('click', () => { $('#caisse').hidden = true; });
@@ -1719,7 +1734,7 @@ function bind() {
     if (!root) return;
     try {
       const dir = await root.getDirectoryHandle(c.folder, { create: true });
-      const names = await copyPhotosTo(dir, sel, 'Copie de la photo');
+      const names = await copyPhotosTo(dir, sel, 'Copie de la photo', bgActive());
       c.photos.push(...names);
       await writeClientFiles(c, dir);
       await db.putClient(c);

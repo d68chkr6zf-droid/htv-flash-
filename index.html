@@ -121,6 +121,12 @@
             <button type="button" class="btn btn-ghost" id="btn-sel-all">Tout choisir</button>
             <button type="button" class="btn btn-ghost" id="btn-sel-none">Tout enlever</button>
           </div>
+          <div class="card bg-bar" id="bg-bar">
+            <div class="bg-head"><b>🟩 Fond vert</b><span class="muted small">Fonds du thème <span id="bg-theme"></span> : touchez un mur et un sol pour les voir sur les photos.</span></div>
+            <div class="bg-row"><span class="bg-label">Mur</span><div class="bg-opts" id="bg-walls"></div></div>
+            <div class="bg-row"><span class="bg-label">Sol</span><div class="bg-opts" id="bg-floors"></div></div>
+            <label class="bg-fine" id="bg-fine" hidden><span class="small">Jonction mur / sol</span><input type="range" id="bg-seam" min="20" max="90" step="1"></label>
+          </div>
           <div class="photo-grid selectable" id="form-grid"></div>
           <div class="empty" id="form-no-photos" hidden>
             Aucune photo importée.<br><button type="button" class="btn btn-primary" data-wiz="1">Revenir à l'étape 1</button>
@@ -351,6 +357,23 @@
       </div>
 
       <div class="card">
+        <h2>🟩 Fonds verts</h2>
+        <p class="muted small">Pour chaque thème : les murs (fond arrière 3 m × 2 m, format paysage 3:2) et les sols (3 m × 4 m, format portrait 3:4, le haut de l'image côté mur). Ils sont proposés à l'étape 2 quand le thème est actif. Vos images sont aussi copiées dans le dossier des clients (« Fonds HTV ») pour les retrouver après une réinstallation.</p>
+        <label class="field"><span>Thème</span><select class="select-lg" id="set-bg-theme"></select></label>
+        <div id="set-bg-lists">
+          <h3>Murs</h3>
+          <div class="bg-set-grid" id="set-bg-walls"></div>
+          <button type="button" class="btn btn-ghost" id="set-bg-add-wall">+ Ajouter des murs (PNG, JPG)</button>
+          <h3 style="margin-top:18px">Sols</h3>
+          <div class="bg-set-grid" id="set-bg-floors"></div>
+          <button type="button" class="btn btn-ghost" id="set-bg-add-floor">+ Ajouter des sols (PNG, JPG)</button>
+        </div>
+        <input type="file" id="input-bg-wall" accept="image/png,image/jpeg,image/webp" multiple hidden>
+        <input type="file" id="input-bg-floor" accept="image/png,image/jpeg,image/webp" multiple hidden>
+        <label class="field" style="margin-top:18px"><span>Détourage du vert (plus à droite = enlève plus de vert)</span><input type="range" id="set-bg-tol" min="0" max="100" step="5"></label>
+      </div>
+
+      <div class="card">
         <h2>Sauvegarde des réglages</h2>
         <p class="muted small">Vos formules, liens SumUp, réductions, thème et code sont copiés automatiquement dans le dossier des clients (fichier « htv-flash-reglages.json », sur Google Drive si le dossier y est). Après une réinstallation, choisissez de nouveau ce dossier : l'appli propose de tout remettre. Vous pouvez aussi garder une copie dans un fichier.</p>
         <div class="row-2">
@@ -484,6 +507,7 @@
   <div class="overlay" id="busy" hidden><div class="spinner"></div><p id="busy-text">Patientez…</p><div class="progress"><div id="busy-bar"></div></div></div>
 
   <script src="vendor/qrcode.js"></script>
+  <script src="fonds.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

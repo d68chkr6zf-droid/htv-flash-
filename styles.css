@@ -229,7 +229,7 @@ main { position: relative; z-index: 1; padding: 20px; max-width: 1400px; margin:
 }
 .selectable .ph.sel { border-color: var(--accent); }
 .selectable .ph.sel .ph-check { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.selectable .ph:not(.sel) img { opacity: .55; }
+.selectable .ph.sel { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 45%, transparent); }
 
 /* ---------- Formulaire ---------- */
 .form-fields { max-width: 900px; margin: 0 auto; }
@@ -536,3 +536,20 @@ summary { min-height: 48px; display: flex; align-items: center; font-weight: 600
 .reg-go:active:not(:disabled) { transform: translateY(5px); box-shadow: 0 1px 0 #4a0a0a; }
 @media (max-height: 760px) { .register { transform: scale(.9); } }
 @media (max-width: 700px) { .reg-body { grid-template-columns: 1fr; } .reg-crank { display: none; } .reg-flag { width: 40px; height: 56px; font-size: 2.2rem; } }
+
+/* ---------- Fonds verts ---------- */
+.bg-bar { padding: 14px 18px; margin-bottom: 14px; display: grid; gap: 10px; }
+.bg-head { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; }
+.bg-row { display: grid; grid-template-columns: 52px 1fr; align-items: center; gap: 10px; }
+.bg-label { font-weight: 700; }
+.bg-opts { display: flex; gap: 10px; overflow-x: auto; padding: 4px 2px; }
+.bg-opt { flex: 0 0 auto; width: 108px; height: 72px; padding: 0; border-radius: 12px; border: 3px solid var(--border); background: var(--surface-strong); overflow: hidden; }
+.bg-opt img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+#bg-floors .bg-opt { width: 72px; height: 72px; }
+.bg-opt.on { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 40%, transparent); }
+.bg-none { font-size: .75rem; font-weight: 700; line-height: 1.2; background: linear-gradient(135deg, #2fb24c, #13852f); color: #fff; }
+.bg-fine { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: center; }
+.bg-set-grid { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 10px; }
+.bg-set-item { width: 140px; display: grid; gap: 4px; text-align: center; }
+.bg-set-item img { width: 140px; height: 94px; object-fit: cover; border-radius: 10px; border: 1px solid var(--border); }
+.bg-set-item .bg-del { min-height: 36px; padding: 4px; }
