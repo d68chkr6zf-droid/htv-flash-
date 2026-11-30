@@ -169,14 +169,16 @@ function bgDrawScene(ctx, W, H, wall, floor) {
   const pct = wall && floor ? bgSeam() : wall ? 100 : 0;
   const seamY = Math.round((H * pct) / 100);
   if (wall && seamY > 0) { // mur : couvre la zone au-dessus de la jonction, calé en bas
-    const s = Math.max(W / wall.width, seamY / wall.height);
+    // taille fixe (de quoi couvrir toute la photo) : la jonction fait glisser l'image, sans la zoomer
+    const s = Math.max(W / wall.width, H / wall.height);
     const dw = wall.width * s, dh = wall.height * s;
     ctx.drawImage(wall, (W - dw) / 2, seamY - dh, dw, dh);
   }
   if (floor && seamY < H) { // sol 3 m × 4 m : le haut de l'image touche le mur, le bas vient vers l'appareil
+    // taille fixe aussi : le sol est calculé pour toute la hauteur et glisse vers le bas avec la jonction
     const rows = H - seamY, far = 2.4;
     for (let y = 0; y < rows; y++) {
-      const t = (y + 0.5) / rows;
+      const t = (y + 0.5) / H;
       const z = 1 / (1 / far + t * (1 - 1 / far));
       const v = (far - z) / (far - 1);
       const rowW = W * (far / z) / 1; // largeur du mur à la jonction, plus large vers l'avant
