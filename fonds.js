@@ -306,7 +306,12 @@ async function renderBgBar() {
   $('#bg-theme').textContent = th ? `${th.emoji} ${th.name}` : '';
   const row = async (list, kind) => {
     const cur = bgState[kind];
-    const items = await Promise.all(list.map(async (b) => `<button type="button" class="bg-opt${cur === b.id ? ' on' : ''}" data-bg-kind="${kind}" data-bg-id="${b.id}" title="${esc(b.name)}"><img src="${await bgPreviewUrl(b.id)}" alt=""></button>`));
+    // une image illisible dans la bibliothèque est simplement ignorée
+    const items = await Promise.all(list.map(async (b) => {
+      let url;
+      try { url = await bgPreviewUrl(b.id); } catch (e) { console.warn('fond illisible', b.name, e); return ''; }
+      return url ? `<button type="button" class="bg-opt${cur === b.id ? ' on' : ''}" data-bg-kind="${kind}" data-bg-id="${b.id}" title="${esc(b.name)}"><img src="${url}" alt=""></button>` : '';
+    }));
     return `<button type="button" class="bg-opt bg-none${cur ? '' : ' on'}" data-bg-kind="${kind}" data-bg-id="">Vert<br>d'origine</button>${items.join('')}`;
   };
   $('#bg-scenes').innerHTML = scenes.length ? await row(scenes, 'scene') : '';

@@ -16,8 +16,26 @@ const libNorm = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowe
 async function libLoad() {
   try { libHandle = (await db.get('bglib')) || null; } catch { libHandle = null; }
   renderLibName();
-  if (libHandle && (await libPerm(false))) libScan();
+  if (!libHandle) return;
+  if (await libPerm(false)) { await libRefresh(); return; }
+  // Chrome n'accorde l'accès qu'après un geste : on le redemande au premier toucher, n'importe où dans l'appli
+  const onTap = async () => {
+    document.removeEventListener('click', onTap, true);
+    if (await libPerm(true)) await libRefresh();
+  };
+  document.addEventListener('click', onTap, true);
 }
+// actualise la bibliothèque et l'étape 2 si elle est affichée
+async function libRefresh() {
+  await libScan();
+  if (typeof renderBgBar === 'function' && $('#bg-bar') && !$('#bg-bar').closest('[hidden]')) {
+    try { await renderBgBar(); bgRefreshTiles(); } catch (e) { console.warn('bibliothèque', e); }
+  }
+}
+// au retour sur l'appli (après avoir déposé des images), on relit la bibliothèque
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState === 'visible' && libHandle && (await libPerm(false))) libRefresh();
+});
 async function libPerm(ask) {
   if (!libHandle) return false;
   try {
