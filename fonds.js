@@ -165,7 +165,9 @@ async function bgPreviewUrl(id) {
 
 /* ---------- Incrustation ---------- */
 function bgDrawScene(ctx, W, H, wall, floor) {
-  const seamY = Math.round((H * bgSeam()) / 100);
+  // un seul fond choisi : il remplace tout le vert ; les deux : la jonction les partage
+  const pct = wall && floor ? bgSeam() : wall ? 100 : 0;
+  const seamY = Math.round((H * pct) / 100);
   if (wall && seamY > 0) { // mur : couvre la zone au-dessus de la jonction, calé en bas
     const s = Math.max(W / wall.width, seamY / wall.height);
     const dw = wall.width * s, dh = wall.height * s;
@@ -319,7 +321,7 @@ async function renderBgBar() {
   $('#bg-walls').innerHTML = await row(walls, 'wall');
   $('#bg-floors').innerHTML = await row(floors, 'floor');
   $('#bg-seam').value = bgSeam();
-  $('#bg-fine').hidden = !(bgState.wall || bgState.floor);
+  $('#bg-fine').hidden = !(bgState.wall && bgState.floor);
 }
 function bindBgBar() {
   $('#bg-lib-ask').addEventListener('click', async (e) => {
@@ -335,7 +337,7 @@ function bindBgBar() {
     if (kind === 'scene' && b.dataset.bgId) { bgState.wall = ''; bgState.floor = ''; }
     if (kind !== 'scene' && b.dataset.bgId) bgState.scene = '';
     $$('#bg-bar [data-bg-kind]').forEach((x) => x.classList.toggle('on', bgState[x.dataset.bgKind] === x.dataset.bgId));
-    $('#bg-fine').hidden = !(bgState.wall || bgState.floor);
+    $('#bg-fine').hidden = !(bgState.wall && bgState.floor);
     bgRefreshTiles();
   });
   let t;
