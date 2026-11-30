@@ -10,7 +10,7 @@ const bgState = { wall: '', floor: '', scene: '' }; // choix de la séance en co
 let bgCustom = null; // [{ id, theme, kind: 'wall'|'floor', name, blob }]
 const bgImgCache = new Map();
 
-const bgSeam = () => Number(settings.bgSeam ?? 52); // hauteur de la jonction mur/sol, en % de la hauteur de la photo
+const bgSeam = () => Math.min(100, Math.max(0, Number(settings.bgSeam ?? 52))); // hauteur de la jonction mur/sol, en % de la hauteur de la photo
 const bgTol = () => Number(settings.bgTol ?? 50); // force du détourage (0 à 100)
 const bgActive = () => Boolean(bgState.wall || bgState.floor || bgState.scene);
 const bgKey = () => `${bgState.scene}|${bgState.wall}|${bgState.floor}|${bgSeam()}|${bgTol()}`;
@@ -166,12 +166,12 @@ async function bgPreviewUrl(id) {
 /* ---------- Incrustation ---------- */
 function bgDrawScene(ctx, W, H, wall, floor) {
   const seamY = Math.round((H * bgSeam()) / 100);
-  if (wall) { // mur : couvre la zone au-dessus de la jonction, calé en bas
+  if (wall && seamY > 0) { // mur : couvre la zone au-dessus de la jonction, calé en bas
     const s = Math.max(W / wall.width, seamY / wall.height);
     const dw = wall.width * s, dh = wall.height * s;
     ctx.drawImage(wall, (W - dw) / 2, seamY - dh, dw, dh);
   }
-  if (floor) { // sol 3 m × 4 m : le haut de l'image touche le mur, le bas vient vers l'appareil
+  if (floor && seamY < H) { // sol 3 m × 4 m : le haut de l'image touche le mur, le bas vient vers l'appareil
     const rows = H - seamY, far = 2.4;
     for (let y = 0; y < rows; y++) {
       const t = (y + 0.5) / rows;
