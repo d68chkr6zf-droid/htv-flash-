@@ -115,7 +115,8 @@ function bgDrawFloor(theme, W = 1200, H = 1600) {
   return c;
 }
 async function bgList(theme = currentThemeId(), kind = 'wall') {
-  const list = [{ id: `app:${theme}:${kind}`, theme, kind, name: 'Fond HTV Flash', builtin: true }];
+  const list = (BG_SCENES[theme] || []).map((s) => ({ id: `app:${theme}:${kind}:${s.key}`, theme, kind, name: s.name, builtin: true }));
+  list.push({ id: `app:${theme}:${kind}`, theme, kind, name: 'Fond HTV Flash', builtin: true });
   (await bgLoadCustom()).filter((b) => b.theme === theme && b.kind === kind).forEach((b) => list.push(b));
   return list;
 }
@@ -124,8 +125,8 @@ async function bgImage(id) {
   if (bgImgCache.has(id)) return bgImgCache.get(id);
   let img;
   if (id.startsWith('app:')) {
-    const [, theme, kind] = id.split(':');
-    img = kind === 'wall' ? bgDrawWall(theme) : bgDrawFloor(theme);
+    const [, theme, kind, scene] = id.split(':');
+    img = (scene && bgSceneDraw(theme, scene, kind)) || (kind === 'wall' ? bgDrawWall(theme) : bgDrawFloor(theme));
   } else {
     const b = (await bgLoadCustom()).find((x) => x.id === id);
     if (!b) return null;
