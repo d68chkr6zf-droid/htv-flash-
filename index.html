@@ -122,7 +122,8 @@
             <button type="button" class="btn btn-ghost" id="btn-sel-none">Tout enlever</button>
           </div>
           <div class="card bg-bar" id="bg-bar">
-            <div class="bg-head"><b>🟩 Fond vert</b><span class="muted small">Fonds du thème <span id="bg-theme"></span> : touchez un mur et un sol pour les voir sur les photos.</span></div>
+            <div class="bg-head"><b>🟩 Fond vert</b><span class="muted small">Fonds du thème <span id="bg-theme"></span> : touchez un décor, ou un mur et un sol, pour les voir sur les photos.</span></div>
+            <div class="bg-row"><span class="bg-label">Décor</span><div class="bg-opts" id="bg-scenes"></div></div>
             <div class="bg-row"><span class="bg-label">Mur</span><div class="bg-opts" id="bg-walls"></div></div>
             <div class="bg-row"><span class="bg-label">Sol</span><div class="bg-opts" id="bg-floors"></div></div>
             <label class="bg-fine" id="bg-fine" hidden><span class="small">Jonction mur / sol</span><input type="range" id="bg-seam" min="20" max="90" step="1"></label>
@@ -361,13 +362,18 @@
         <p class="muted small">Pour chaque thème : les murs (fond arrière 3 m × 2 m, format paysage 3:2) et les sols (3 m × 4 m, format portrait 3:4, le haut de l'image côté mur). Ils sont proposés à l'étape 2 quand le thème est actif. Vos images sont aussi copiées dans le dossier des clients (« Fonds HTV ») pour les retrouver après une réinstallation.</p>
         <label class="field"><span>Thème</span><select class="select-lg" id="set-bg-theme"></select></label>
         <div id="set-bg-lists">
-          <h3>Murs</h3>
+          <h3>Décors complets</h3>
+          <p class="muted small">Une photo de pièce entière (salon, chambre…) qui remplace tout le vert, mur et sol ensemble. C'est le rendu le plus réaliste avec de vraies photos.</p>
+          <div class="bg-set-grid" id="set-bg-scenes"></div>
+          <button type="button" class="btn btn-ghost" id="set-bg-add-scene">+ Ajouter des décors (PNG, JPG)</button>
+          <h3 style="margin-top:18px">Murs</h3>
           <div class="bg-set-grid" id="set-bg-walls"></div>
           <button type="button" class="btn btn-ghost" id="set-bg-add-wall">+ Ajouter des murs (PNG, JPG)</button>
           <h3 style="margin-top:18px">Sols</h3>
           <div class="bg-set-grid" id="set-bg-floors"></div>
           <button type="button" class="btn btn-ghost" id="set-bg-add-floor">+ Ajouter des sols (PNG, JPG)</button>
         </div>
+        <input type="file" id="input-bg-scene" accept="image/png,image/jpeg,image/webp" multiple hidden>
         <input type="file" id="input-bg-wall" accept="image/png,image/jpeg,image/webp" multiple hidden>
         <input type="file" id="input-bg-floor" accept="image/png,image/jpeg,image/webp" multiple hidden>
         <label class="field" style="margin-top:18px"><span>Détourage du vert (plus à droite = enlève plus de vert)</span><input type="range" id="set-bg-tol" min="0" max="100" step="5"></label>

@@ -538,16 +538,17 @@ summary { min-height: 48px; display: flex; align-items: center; font-weight: 600
 @media (max-width: 700px) { .reg-body { grid-template-columns: 1fr; } .reg-crank { display: none; } .reg-flag { width: 40px; height: 56px; font-size: 2.2rem; } }
 
 /* ---------- Fonds verts ---------- */
-.bg-bar { padding: 14px 18px; margin-bottom: 14px; display: grid; gap: 10px; }
+.bg-bar { padding: 10px 16px; margin-bottom: 12px; display: grid; gap: 4px; }
 .bg-head { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; }
 .bg-row { display: grid; grid-template-columns: 52px 1fr; align-items: center; gap: 10px; }
 .bg-label { font-weight: 700; }
-.bg-opts { display: flex; gap: 10px; overflow-x: auto; padding: 4px 2px; }
-.bg-opt { flex: 0 0 auto; width: 108px; height: 72px; padding: 0; border-radius: 12px; border: 3px solid var(--border); background: var(--surface-strong); overflow: hidden; }
+.bg-opts { display: flex; gap: 8px; overflow-x: auto; padding: 3px 2px; }
+.bg-opt { flex: 0 0 auto; width: 90px; height: 58px; padding: 0; border-radius: 12px; border: 3px solid var(--border); background: var(--surface-strong); overflow: hidden; }
 .bg-opt img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
-#bg-floors .bg-opt { width: 72px; height: 72px; }
+#bg-floors .bg-opt { width: 58px; height: 58px; }
+#bg-scenes .bg-opt:not(.bg-none) { width: 104px; height: 58px; }
 .bg-opt.on { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 40%, transparent); }
-.bg-none { font-size: .75rem; font-weight: 700; line-height: 1.2; background: linear-gradient(135deg, #2fb24c, #13852f); color: #fff; }
+.bg-none { font-size: .68rem; font-weight: 700; line-height: 1.2; background: linear-gradient(135deg, #2fb24c, #13852f); color: #fff; }
 .bg-fine { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: center; }
 .bg-set-grid { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 10px; }
 .bg-set-item { width: 140px; display: grid; gap: 4px; text-align: center; }

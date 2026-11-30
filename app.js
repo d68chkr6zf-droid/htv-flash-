@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.9.1';
+const APP_VERSION = '1.9.2';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -941,7 +941,7 @@ function newSession({ keepPhotos = false } = {}) {
   $$('#client-form input').forEach((i) => i.classList.remove('invalid'));
   wiz.consent = null;
   wiz.savedId = null;
-  bgState.wall = ''; bgState.floor = '';
+  bgState.wall = ''; bgState.floor = ''; bgState.scene = '';
   wiz.pendingSave = false;
   payState.clientId = '';
   payState.formula = null;

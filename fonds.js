@@ -6,14 +6,16 @@
    ========================================================= */
 
 const BG_DIR = 'Fonds HTV';
-const bgState = { wall: '', floor: '' }; // choix de la séance en cours (id de fond, '' = sans)
+const bgState = { wall: '', floor: '', scene: '' }; // choix de la séance en cours (id de fond, '' = sans)
 let bgCustom = null; // [{ id, theme, kind: 'wall'|'floor', name, blob }]
 const bgImgCache = new Map();
 
 const bgSeam = () => Number(settings.bgSeam ?? 52); // hauteur de la jonction mur/sol, en % de la hauteur de la photo
 const bgTol = () => Number(settings.bgTol ?? 50); // force du détourage (0 à 100)
-const bgActive = () => Boolean(bgState.wall || bgState.floor);
-const bgKey = () => `${bgState.wall}|${bgState.floor}|${bgSeam()}|${bgTol()}`;
+const bgActive = () => Boolean(bgState.wall || bgState.floor || bgState.scene);
+const bgKey = () => `${bgState.scene}|${bgState.wall}|${bgState.floor}|${bgSeam()}|${bgTol()}`;
+const BG_SUB = { wall: 'murs', floor: 'sols', scene: 'decors' };
+const BG_LABEL = { wall: 'mur(s)', floor: 'sol(s)', scene: 'décor(s) complet(s)' };
 
 async function bgLoadCustom() {
   if (bgCustom) return bgCustom;
@@ -115,6 +117,7 @@ function bgDrawFloor(theme, W = 1200, H = 1600) {
   return c;
 }
 async function bgList(theme = currentThemeId(), kind = 'wall') {
+  if (kind === 'scene') return (await bgLoadCustom()).filter((b) => b.theme === theme && b.kind === 'scene');
   const list = (BG_SCENES[theme] || []).map((s) => ({ id: `app:${theme}:${kind}:${s.key}`, theme, kind, name: s.name, builtin: true }));
   list.push({ id: `app:${theme}:${kind}`, theme, kind, name: 'Fond HTV Flash', builtin: true });
   (await bgLoadCustom()).filter((b) => b.theme === theme && b.kind === kind).forEach((b) => list.push(b));
@@ -192,10 +195,21 @@ function bgKeyPixels(photo, scene, W, H, seamY, hasWall, hasFloor) {
 }
 // dessine la photo (canvas, image…) avec les fonds choisis ; renvoie un canvas
 async function bgComposite(src, W, H) {
-  const [wall, floor] = await Promise.all([bgImage(bgState.wall), bgImage(bgState.floor)]);
+  const [wall, floor, scene] = await Promise.all([bgImage(bgState.wall), bgImage(bgState.floor), bgImage(bgState.scene)]);
   const c = Object.assign(document.createElement('canvas'), { width: W, height: H });
   const ctx = c.getContext('2d', { willReadFrequently: true });
   ctx.drawImage(src, 0, 0, W, H);
+  if (scene) { // décor complet : une seule photo remplace tout le vert (mur et sol), calée en bas
+    const sc = Object.assign(document.createElement('canvas'), { width: W, height: H });
+    const sctx = sc.getContext('2d');
+    const s = Math.max(W / scene.width, H / scene.height);
+    const dw = scene.width * s, dh = scene.height * s;
+    sctx.drawImage(scene, (W - dw) / 2, H - dh, dw, dh);
+    const pd = ctx.getImageData(0, 0, W, H);
+    bgKeyPixels(pd, sctx.getImageData(0, 0, W, H), W, H, 0, true, true);
+    ctx.putImageData(pd, 0, 0);
+    return c;
+  }
   if (!wall && !floor) return c;
   const sc = Object.assign(document.createElement('canvas'), { width: W, height: H });
   const sctx = sc.getContext('2d');
@@ -267,7 +281,8 @@ async function renderBgBar() {
   if (!bar) return;
   const theme = currentThemeId();
   const th = THEMES.find((t) => t.id === theme);
-  const [walls, floors] = await Promise.all([bgList(theme, 'wall'), bgList(theme, 'floor')]);
+  const [walls, floors, scenes] = await Promise.all([bgList(theme, 'wall'), bgList(theme, 'floor'), bgList(theme, 'scene')]);
+  if (bgState.scene && !scenes.some((b) => b.id === bgState.scene)) bgState.scene = '';
   if (bgState.wall && !walls.some((b) => b.id === bgState.wall)) bgState.wall = '';
   if (bgState.floor && !floors.some((b) => b.id === bgState.floor)) bgState.floor = '';
   $('#bg-theme').textContent = th ? `${th.emoji} ${th.name}` : '';
@@ -276,18 +291,23 @@ async function renderBgBar() {
     const items = await Promise.all(list.map(async (b) => `<button type="button" class="bg-opt${cur === b.id ? ' on' : ''}" data-bg-kind="${kind}" data-bg-id="${b.id}" title="${esc(b.name)}"><img src="${await bgPreviewUrl(b.id)}" alt=""></button>`));
     return `<button type="button" class="bg-opt bg-none${cur ? '' : ' on'}" data-bg-kind="${kind}" data-bg-id="">Vert<br>d'origine</button>${items.join('')}`;
   };
+  $('#bg-scenes').innerHTML = scenes.length ? await row(scenes, 'scene') : '<span class="muted small">Ajoutez des photos de décor (un salon entier, par exemple) dans Réglages ⚙️ › Fonds verts.</span>';
   $('#bg-walls').innerHTML = await row(walls, 'wall');
   $('#bg-floors').innerHTML = await row(floors, 'floor');
   $('#bg-seam').value = bgSeam();
-  $('#bg-fine').hidden = !bgActive();
+  $('#bg-fine').hidden = !(bgState.wall || bgState.floor);
 }
 function bindBgBar() {
   $('#bg-bar').addEventListener('click', (e) => {
     const b = e.target.closest('[data-bg-kind]');
     if (!b) return;
-    bgState[b.dataset.bgKind] = b.dataset.bgId;
-    $$(`#bg-bar [data-bg-kind="${b.dataset.bgKind}"]`).forEach((x) => x.classList.toggle('on', x === b));
-    $('#bg-fine').hidden = !bgActive();
+    const kind = b.dataset.bgKind;
+    bgState[kind] = b.dataset.bgId;
+    // décor complet et mur/sol séparés ne se combinent pas
+    if (kind === 'scene' && b.dataset.bgId) { bgState.wall = ''; bgState.floor = ''; }
+    if (kind !== 'scene' && b.dataset.bgId) bgState.scene = '';
+    $$('#bg-bar [data-bg-kind]').forEach((x) => x.classList.toggle('on', bgState[x.dataset.bgKind] === x.dataset.bgId));
+    $('#bg-fine').hidden = !(bgState.wall || bgState.floor);
     bgRefreshTiles();
   });
   let t;
@@ -309,6 +329,7 @@ async function renderBgSettings() {
     const items = await Promise.all(list.map(async (b) => `<div class="bg-set-item"><img src="${await bgPreviewUrl(b.id)}" alt=""><span class="small">${esc(b.name)}</span>${b.builtin ? '' : `<button type="button" class="btn btn-ghost bg-del" data-bg-del="${b.id}">🗑️</button>`}</div>`));
     return items.join('');
   };
+  $('#set-bg-scenes').innerHTML = await box('scene');
   $('#set-bg-walls').innerHTML = await box('wall');
   $('#set-bg-floors').innerHTML = await box('floor');
   $('#set-bg-tol').value = bgTol();
@@ -324,7 +345,7 @@ async function bgAddFiles(files, kind) {
   }
   await bgSaveCustom();
   renderBgSettings();
-  toast(n ? `${n} ${kind === 'wall' ? 'mur(s)' : 'sol(s)'} ajouté(s) au thème ✅` : 'Choisissez des images PNG ou JPG.');
+  toast(n ? `${n} ${BG_LABEL[kind]} ajouté(s) au thème ✅` : 'Choisissez des images PNG ou JPG.');
   if (n) bgBackupToFolder();
 }
 async function bgDelete(id) {
@@ -337,7 +358,7 @@ async function bgDelete(id) {
   renderBgSettings();
   try { // retire aussi la copie du dossier des clients
     if (rootHandle && (await rootHandle.queryPermission({ mode: 'readwrite' })) === 'granted') {
-      const d = await (await (await rootHandle.getDirectoryHandle(BG_DIR)).getDirectoryHandle(b.theme)).getDirectoryHandle(b.kind === 'wall' ? 'murs' : 'sols');
+      const d = await (await (await rootHandle.getDirectoryHandle(BG_DIR)).getDirectoryHandle(b.theme)).getDirectoryHandle(BG_SUB[b.kind]);
       await d.removeEntry(b.file || `${b.name}.png`);
     }
   } catch { /* pas de copie */ }
@@ -348,7 +369,7 @@ async function bgBackupToFolder() {
     if (!rootHandle || (await rootHandle.queryPermission({ mode: 'readwrite' })) !== 'granted') return;
     const top = await rootHandle.getDirectoryHandle(BG_DIR, { create: true });
     for (const b of await bgLoadCustom()) {
-      const d = await (await top.getDirectoryHandle(b.theme, { create: true })).getDirectoryHandle(b.kind === 'wall' ? 'murs' : 'sols', { create: true });
+      const d = await (await top.getDirectoryHandle(b.theme, { create: true })).getDirectoryHandle(BG_SUB[b.kind], { create: true });
       const name = b.file || `${b.name}.${b.blob.type === 'image/jpeg' ? 'jpg' : 'png'}`;
       try { await d.getFileHandle(name); continue; } catch { /* à copier */ }
       const w = await (await d.getFileHandle(name, { create: true })).createWritable();
@@ -363,7 +384,7 @@ async function bgRestoreFromFolder() {
     let n = 0;
     for await (const [theme, td] of top.entries()) {
       if (td.kind !== 'directory') continue;
-      for (const [sub, kind] of [['murs', 'wall'], ['sols', 'floor']]) {
+      for (const [kind, sub] of Object.entries(BG_SUB)) {
         let d; try { d = await td.getDirectoryHandle(sub); } catch { continue; }
         for await (const [name, fh] of d.entries()) {
           if (fh.kind !== 'file' || !/\.(png|jpe?g|webp)$/i.test(name)) continue;
@@ -381,6 +402,8 @@ function bindBgSettings() {
   $('#set-bg-theme').addEventListener('change', (e) => { bgSetTheme = e.target.value; renderBgSettings(); });
   $('#set-bg-add-wall').addEventListener('click', () => $('#input-bg-wall').click());
   $('#set-bg-add-floor').addEventListener('click', () => $('#input-bg-floor').click());
+  $('#set-bg-add-scene').addEventListener('click', () => $('#input-bg-scene').click());
+  $('#input-bg-scene').addEventListener('change', (e) => { bgAddFiles([...e.target.files], 'scene'); e.target.value = ''; });
   $('#input-bg-wall').addEventListener('change', (e) => { bgAddFiles([...e.target.files], 'wall'); e.target.value = ''; });
   $('#input-bg-floor').addEventListener('change', (e) => { bgAddFiles([...e.target.files], 'floor'); e.target.value = ''; });
   $('#set-bg-lists').addEventListener('click', (e) => { const b = e.target.closest('[data-bg-del]'); if (b) bgDelete(b.dataset.bgDel); });
