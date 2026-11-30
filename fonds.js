@@ -118,11 +118,13 @@ function bgDrawFloor(theme, W = 1200, H = 1600) {
 }
 async function bgList(theme = currentThemeId(), kind = 'wall') {
   if (kind === 'scene') {
-    const photos = (BG_PHOTOS[theme] || []).map((s) => ({ id: `photo:${theme}:${s.key}`, theme, kind, name: s.name, credit: s.credit, builtin: true }));
-    return photos.concat((await bgLoadCustom()).filter((b) => b.theme === theme && b.kind === 'scene'));
+    return (await bgLoadCustom()).filter((b) => b.theme === theme && b.kind === 'scene');
   }
+  const photos = (BG_PHOTOS[theme] || []).filter((s) => s.kind === kind).map((s) => ({ id: `photo:${theme}:${s.key}`, theme, kind, name: s.name, credit: s.credit, builtin: true }));
   const list = (BG_SCENES[theme] || []).map((s) => ({ id: `app:${theme}:${kind}:${s.key}`, theme, kind, name: s.name, builtin: true }));
   list.push({ id: `app:${theme}:${kind}`, theme, kind, name: 'Fond HTV Flash', builtin: true });
+  if (photos.length) list.length = 0; // les vraies photos remplacent les fonds dessinés
+  list.unshift(...photos);
   (await bgLoadCustom()).filter((b) => b.theme === theme && b.kind === kind).forEach((b) => list.push(b));
   return list;
 }
@@ -299,7 +301,8 @@ async function renderBgBar() {
     const items = await Promise.all(list.map(async (b) => `<button type="button" class="bg-opt${cur === b.id ? ' on' : ''}" data-bg-kind="${kind}" data-bg-id="${b.id}" title="${esc(b.name)}"><img src="${await bgPreviewUrl(b.id)}" alt=""></button>`));
     return `<button type="button" class="bg-opt bg-none${cur ? '' : ' on'}" data-bg-kind="${kind}" data-bg-id="">Vert<br>d'origine</button>${items.join('')}`;
   };
-  $('#bg-scenes').innerHTML = scenes.length ? await row(scenes, 'scene') : '<span class="muted small">Ajoutez des photos de décor (un salon entier, par exemple) dans Réglages ⚙️ › Fonds verts.</span>';
+  $('#bg-scenes').innerHTML = scenes.length ? await row(scenes, 'scene') : '';
+  $('#bg-scenes-row').hidden = !scenes.length;
   $('#bg-walls').innerHTML = await row(walls, 'wall');
   $('#bg-floors').innerHTML = await row(floors, 'floor');
   $('#bg-seam').value = bgSeam();

@@ -8,8 +8,13 @@ const BG_SCENES = {
 // vraies photos de pièces, en « décor complet » (licence Unsplash : usage commercial autorisé)
 const BG_PHOTOS = {
   noel: [
-    { key: 'cheminee', name: 'Salon, sapin et cheminée', src: 'fonds/noel/salon-cheminee.jpg', credit: 'Kyle Head, Unsplash' },
-    { key: 'sapin', name: 'Grand sapin illuminé', src: 'fonds/noel/salon-sapin.jpg', credit: 'Vidar Nordli-Mathisen, Unsplash' },
+    { kind: 'wall', key: 'cheminee-sapin', name: 'Cheminée, sapin et cadeaux', src: 'fonds/noel/mur-cheminee-sapin.jpg', credit: 'Mike Cox, Unsplash' },
+    { kind: 'wall', key: 'sapin-blanc', name: 'Sapin et cheminée blanche', src: 'fonds/noel/mur-sapin-cheminee-blanche.jpg', credit: 'Kyle Head, Unsplash' },
+    { kind: 'wall', key: 'cheminee-guirlande', name: 'Cheminée et guirlande', src: 'fonds/noel/mur-cheminee-guirlande.jpg', credit: 'Tanya Barrow, Unsplash' },
+    { kind: 'floor', key: 'chevron', name: 'Parquet en chevrons', src: 'fonds/noel/sol-parquet-chevron.jpg', credit: 'Alex Cooper, Unsplash' },
+    { kind: 'floor', key: 'planches', name: 'Plancher ancien', src: 'fonds/noel/sol-planches.jpg', credit: 'Dulcey Lima, Unsplash' },
+    { kind: 'floor', key: 'chene', name: 'Chêne clair', src: 'fonds/noel/sol-chene-clair.jpg', credit: 'simon, Unsplash' },
+    { kind: 'floor', key: 'laine', name: 'Tapis en laine', src: 'fonds/noel/sol-tapis-laine.jpg', credit: 'engin akyurt, Unsplash' },
   ],
 };
 

@@ -122,10 +122,12 @@
             <button type="button" class="btn btn-ghost" id="btn-sel-none">Tout enlever</button>
           </div>
           <div class="card bg-bar" id="bg-bar">
-            <div class="bg-head"><b>🟩 Fond vert</b><span class="muted small">Fonds du thème <span id="bg-theme"></span> : touchez un décor, ou un mur et un sol, pour les voir sur les photos.</span></div>
-            <div class="bg-row"><span class="bg-label">Décor</span><div class="bg-opts" id="bg-scenes"></div></div>
-            <div class="bg-row"><span class="bg-label">Mur</span><div class="bg-opts" id="bg-walls"></div></div>
-            <div class="bg-row"><span class="bg-label">Sol</span><div class="bg-opts" id="bg-floors"></div></div>
+            <div class="bg-head"><b>🟩 Fond vert</b><span class="muted small">Fonds du thème <span id="bg-theme"></span> : touchez un mur et un sol pour les voir sur les photos.</span></div>
+            <div class="bg-row" id="bg-scenes-row" hidden><span class="bg-label">Décor</span><div class="bg-opts" id="bg-scenes"></div></div>
+            <div class="bg-cols">
+              <div class="bg-col"><span class="bg-label">🧱 Mur</span><div class="bg-opts" id="bg-walls"></div></div>
+              <div class="bg-col"><span class="bg-label">🟫 Sol</span><div class="bg-opts" id="bg-floors"></div></div>
+            </div>
             <label class="bg-fine" id="bg-fine" hidden><span class="small">Jonction mur / sol</span><input type="range" id="bg-seam" min="20" max="90" step="1"></label>
           </div>
           <div class="photo-grid selectable" id="form-grid"></div>

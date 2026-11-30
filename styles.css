@@ -554,3 +554,8 @@ summary { min-height: 48px; display: flex; align-items: center; font-weight: 600
 .bg-set-item { width: 140px; display: grid; gap: 4px; text-align: center; }
 .bg-set-item img { width: 140px; height: 94px; object-fit: cover; border-radius: 10px; border: 1px solid var(--border); }
 .bg-set-item .bg-del { min-height: 36px; padding: 4px; }
+
+.bg-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.bg-col { display: grid; gap: 6px; align-content: start; padding: 8px 10px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); min-width: 0; }
+.bg-col .bg-opts { flex-wrap: wrap; overflow: visible; }
+@media (max-width: 800px) { .bg-cols { grid-template-columns: 1fr; } }
