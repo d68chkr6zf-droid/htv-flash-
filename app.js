@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.9.4';
+const APP_VERSION = '1.9.5';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1468,6 +1468,7 @@ async function loadDetailPhotos(c, ask) {
    Réglages
    --------------------------------------------------------- */
 function renderSettings() {
+  renderLibName();
   renderBgSettings().catch((e) => console.warn(e));
   $('#theme-grid').innerHTML = THEMES.map((t) => `
     <button class="theme-opt${settings.theme === t.id ? ' on' : ''}" data-theme-id="${t.id}"
@@ -1670,6 +1671,7 @@ function bind() {
   $('#congrats-home').addEventListener('click', congratsHome);
   bindBgBar();
   bindBgSettings();
+  bindLib();
   $('#btn-home-wipe').addEventListener('click', homeWipeCard);
   $('#reg-keys').addEventListener('click', (e) => { const b = e.target.closest('[data-rk]'); if (b) caisseKey(b.dataset.rk); });
   $('#reg-cancel').addEventListener('click', () => { $('#caisse').hidden = true; });
@@ -1849,6 +1851,7 @@ function bind() {
   bind();
   await loadRoot();
   await loadSdHandle();
+  libLoad().catch((e) => console.warn('bibliothèque', e));
   route();
   await handleSumUpReturn();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {

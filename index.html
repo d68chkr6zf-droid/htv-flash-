@@ -123,6 +123,7 @@
           </div>
           <div class="card bg-bar" id="bg-bar">
             <div class="bg-head"><b>🟩 Fond vert</b><span class="muted small">Fonds du thème <span id="bg-theme"></span> : touchez un mur et un sol pour les voir sur les photos.</span></div>
+            <button type="button" class="btn btn-ghost" id="bg-lib-ask" hidden>📚 Ouvrir la bibliothèque d'images (autorisation Chrome)</button>
             <div class="bg-row" id="bg-scenes-row" hidden><span class="bg-label">Décor</span><div class="bg-opts" id="bg-scenes"></div></div>
             <div class="bg-cols">
               <div class="bg-col"><span class="bg-label">🧱 Mur</span><div class="bg-opts" id="bg-walls"></div></div>
@@ -314,6 +315,19 @@
           <div style="display:flex;gap:10px">
             <button class="btn btn-ghost" id="btn-forget-sd" hidden>Oublier</button>
             <button class="btn btn-primary" id="btn-choose-sd">Choisir la carte</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Bibliothèque d'images (fonds verts)</h2>
+        <p class="muted small">Un dossier avec un sous-dossier par thème (Noël, Hiver, Halloween…), et dans chacun « Murs » (fond arrière 3 m × 2 m) et « Sols » (3 m × 4 m, le haut de l'image côté mur). Déposez-y vos images (JPG, PNG) : elles sont proposées à l'étape 2 quand le thème est actif. Touchez « Actualiser » après avoir ajouté des images.</p>
+        <div class="folder-card inline">
+          <div><div class="muted lib-name">Aucune bibliothèque choisie</div><div class="muted small" id="lib-count"></div></div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end">
+            <button class="btn btn-ghost" id="btn-lib-scan" hidden>🔄 Actualiser</button>
+            <button class="btn btn-ghost" id="btn-lib-create" hidden>📁 Créer les dossiers des thèmes</button>
+            <button class="btn btn-primary" id="btn-lib-choose">Choisir le dossier</button>
           </div>
         </div>
       </div>
@@ -517,6 +531,7 @@
   <script src="vendor/qrcode.js"></script>
   <script src="fonds.js"></script>
   <script src="fonds-scenes.js"></script>
+  <script src="fonds-biblio.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -125,6 +125,9 @@ async function bgList(theme = currentThemeId(), kind = 'wall') {
   list.push({ id: `app:${theme}:${kind}`, theme, kind, name: 'Fond HTV Flash', builtin: true });
   if (photos.length) list.length = 0; // les vraies photos remplacent les fonds dessinés
   list.unshift(...photos);
+  // bibliothèque d'images : si le dossier du thème contient des images, ce sont elles qui sont proposées
+  const lib = libItems.filter((i) => i.theme === theme && i.kind === kind);
+  if (lib.length) list.splice(0, list.length, ...lib);
   (await bgLoadCustom()).filter((b) => b.theme === theme && b.kind === kind).forEach((b) => list.push(b));
   return list;
 }
@@ -132,7 +135,10 @@ async function bgImage(id) {
   if (!id) return null;
   if (bgImgCache.has(id)) return bgImgCache.get(id);
   let img;
-  if (id.startsWith('photo:')) {
+  if (id.startsWith('lib:')) {
+    img = await libImage(id);
+    if (!img) return null;
+  } else if (id.startsWith('photo:')) {
     const [, theme, key] = id.split(':');
     const s = (BG_PHOTOS[theme] || []).find((x) => x.key === key);
     if (!s) return null;
@@ -291,6 +297,8 @@ async function renderBgBar() {
   if (!bar) return;
   const theme = currentThemeId();
   const th = THEMES.find((t) => t.id === theme);
+  if (libHandle && !libScanned && (await libPerm(false))) await libScan();
+  $('#bg-lib-ask').hidden = !(libHandle && !libScanned);
   const [walls, floors, scenes] = await Promise.all([bgList(theme, 'wall'), bgList(theme, 'floor'), bgList(theme, 'scene')]);
   if (bgState.scene && !scenes.some((b) => b.id === bgState.scene)) bgState.scene = '';
   if (bgState.wall && !walls.some((b) => b.id === bgState.wall)) bgState.wall = '';
@@ -309,6 +317,10 @@ async function renderBgBar() {
   $('#bg-fine').hidden = !(bgState.wall || bgState.floor);
 }
 function bindBgBar() {
+  $('#bg-lib-ask').addEventListener('click', async (e) => {
+    e.stopPropagation();
+    if (await libPerm(true)) { await libScan(); await renderBgBar(); bgRefreshTiles(); }
+  });
   $('#bg-bar').addEventListener('click', (e) => {
     const b = e.target.closest('[data-bg-kind]');
     if (!b) return;
