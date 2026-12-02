@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.9.10';
+const APP_VERSION = '1.9.11';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1668,6 +1668,7 @@ function bind() {
   $('#btn-new-session').addEventListener('click', () => { newSession(); go('wizard', 1); });
   $('#btn-done-home').addEventListener('click', () => askWipeCard());
   $('#wipe-cancel').addEventListener('click', () => { $('#wipe').hidden = true; });
+  $('#wipe-done-ok').addEventListener('click', () => { $('#wipe-done').hidden = true; });
   $('#congrats-home').addEventListener('click', congratsHome);
   bindBgBar();
   bindBgSettings();
@@ -1907,17 +1908,30 @@ async function wipeCard() {
     }
   } catch (e) { toast("La carte n'a pas été vidée : la carte a-t-elle été retirée ?", 4000); return; }
   const files = session.sdFiles;
-  let done = 0, failed = 0;
+  const keys = new Set(files.map((f) => f.name.toLowerCase()));
+  let done = 0, failed = 0, left = [];
   busy(true, 'Effacement de la carte…', 0);
   for (const f of files) {
     try { await f.parent.removeEntry(f.name); done++; } catch (e) { console.error(e); failed++; }
     busy(true, 'Effacement de la carte…', (done + failed) / files.length);
   }
+  // vérification : on relit vraiment la carte, et on réessaie ce qui est encore là
+  for (let pass = 0; pass < 2; pass++) {
+    busy(true, 'Vérification de la carte…');
+    left = [];
+    try { await walkDir(dir, '', left); } catch (e) { console.error(e); left = []; break; }
+    left = left.filter((e) => keys.has(e.name.toLowerCase()));
+    if (!left.length || pass === 1) break;
+    for (const e of left) { try { await e.parent.removeEntry(e.name); } catch (err) { console.error(err); } }
+  }
   busy(false);
-  if (failed) toast(`${done} fichier(s) supprimé(s), ${failed} n'ont pas pu l'être.`, 4500);
-  else toast(`Carte vidée : ${done} fichier(s) supprimé(s). Vous pouvez la remettre dans l'appareil 📸`, 4500);
   newSession();
   go('home');
+  $('#wipe-done-title').textContent = left.length ? '⚠️ Carte pas entièrement vidée' : 'Carte vidée ✅';
+  $('#wipe-done-sub').textContent = left.length
+    ? `${left.length} photo(s) n'ont pas pu être supprimées (elles sont peut-être protégées dans l'appareil photo). Réessayez, ou formatez la carte dans l'appareil.`
+    : `${done} fichier(s) supprimé(s), carte vérifiée.`;
+  $('#wipe-done').hidden = false;
 }
 
 /* ---------------------------------------------------------

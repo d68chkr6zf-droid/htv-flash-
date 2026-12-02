@@ -561,3 +561,6 @@ summary { min-height: 48px; display: flex; align-items: center; font-weight: 600
 @media (max-width: 800px) { .bg-cols { grid-template-columns: 1fr; } }
 
 #bg-lib-ask { justify-self: start; min-height: 44px; }
+
+.eject-tip { margin-top: 16px; padding: 14px 16px; border-radius: 14px; background: rgba(255, 210, 63, .12); border: 1px solid rgba(255, 210, 63, .45); text-align: left; line-height: 1.45; }
+.eject-tip strong { display: block; margin-bottom: 6px; }
