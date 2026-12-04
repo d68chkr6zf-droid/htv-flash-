@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.9.11';
+const APP_VERSION = '1.10.0';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -93,6 +93,8 @@ const DEFAULT_SETTINGS = {
   eventActive: 'none',
   eventPct: { telethon: 50, mariage: 10, 'fete-locale': 10 },
   pinHash: '',
+  printOn: true, // tirage papier immédiat proposé à l'étape 3
+  printPrice: 2, // prix d'un tirage 10 × 15
   // price = prix d'origine (avant réduction) ; telethon = montant reversé au Téléthon
   formulas: [
     { id: 'f1', name: '🎅 Lutinette', photos: 1, price: 12, telethon: 2, links: {} },
@@ -774,6 +776,7 @@ function ficheText(c) {
     `E-mail          : ${c.email}`,
     `Portable        : ${c.tel}`,
     `Photos choisies : ${c.photos.length}`,
+    `Envoi           : ${c.printCount ? `e-mail + ${c.printCount} tirage(s) papier (${euro(c.printAmount)}) : ${(c.printNames || []).join(', ')}${c.printedAt ? ' · imprimé' : ''}` : 'e-mail seulement'}`,
     `Droit à l'image : ${c.consent ? 'ACCEPTÉ' : 'REFUSÉ'}`,
     c.consent ? `Texte accepté   : ${settings.consentText.replace(/\n/g, ' ')}` : '',
     `Paiement        : ${c.paid ? `PAYÉ (${c.payMethod === 'cash' ? 'espèces' : 'carte SumUp'}) ${euro(c.amount)}${c.formula ? ` · ${c.formula}` : ''}` : 'en attente'}`,
@@ -836,7 +839,7 @@ async function thumbDataFor(photo) {
    Parcours guidé
    --------------------------------------------------------- */
 const STEPS = ['Carte microSD', 'Photos', 'Coordonnées', "Droit à l'image", 'Enregistrer', 'Paiement'];
-const wiz = { step: 1, consent: null, savedId: null };
+const wiz = { step: 1, consent: null, savedId: null, print: null, printIds: new Set() };
 
 function renderStepper() {
   $('#stepper').innerHTML = STEPS.map((s, i) => {
@@ -855,7 +858,7 @@ function showStep(n) {
   // étape 1 : on repart toujours d'une carte à lire (jamais les photos d'une carte précédente)
   if (wiz.step === 1) { if (session.photos.length) loadSession('', [], true); else renderImport(); }
   if (wiz.step === 2) renderSelection();
-  if (wiz.step === 3) { renderDonation(); setTimeout(() => { const f = $$('#client-form input').find((i) => !i.value); if (f) f.focus(); }, 250); }
+  if (wiz.step === 3) { renderDonation(); renderPrintBox(); setTimeout(() => { const f = $$('#client-form input').find((i) => !i.value); if (f) f.focus(); }, 250); }
   if (wiz.step === 4) renderConsent();
   if (wiz.step === 5) renderRecap();
   if (wiz.step === 6) mountPay('wizard');
@@ -890,7 +893,7 @@ function formErrors(mark = false) {
 function stepProblem(n) {
   if (n === 1 && !session.photos.length) return "Lisez d'abord la carte microSD";
   if (n === 2 && !session.photos.some((p) => p.selected)) return 'Choisissez au moins une photo';
-  if (n === 3) { const e = formErrors(); if (e.length) return `Complétez ${e.join(', ')}`; }
+  if (n === 3) { const e = formErrors(); if (e.length) return `Complétez ${e.join(', ')}`; const pp = printProblem(); if (pp) return pp; }
   if (n === 4 && wiz.consent === null) return 'Touchez « J\'accepte » ou « Je refuse »';
   return '';
 }
@@ -911,7 +914,7 @@ function updateWizNav() {
 async function wizNext() {
   const s = wiz.step;
   const problem = stepProblem(s);
-  if (problem) { if (s === 3) formErrors(true); toast(problem); return; }
+  if (problem) { if (s === 3) formErrors(true); if (s === 3 && !formErrors().length) $('#print-box').scrollIntoView({ behavior: 'smooth', block: 'center' }); toast(problem); return; }
   if (s === 5 && !wiz.savedId) {
     if (wiz.savingAt && Date.now() - wiz.savingAt < 12000) { toast('Enregistrement en cours, patientez…'); return; }
     wiz.savingAt = Date.now();
@@ -941,6 +944,8 @@ function newSession({ keepPhotos = false } = {}) {
   $$('#client-form input').forEach((i) => i.classList.remove('invalid'));
   wiz.consent = null;
   wiz.savedId = null;
+  wiz.print = null;
+  wiz.printIds = new Set();
   bgState.wall = ''; bgState.floor = ''; bgState.scene = '';
   wiz.pendingSave = false;
   payState.clientId = '';
@@ -989,6 +994,7 @@ function renderRecap() {
     <dt>Portable</dt><dd>${esc(d.tel)}</dd>
     <dt>Droit à l'image</dt><dd>${wiz.consent === 'yes' ? '👍 Accepté' : '🙅 Refusé'}</dd>
     <dt>Photos</dt><dd>${sel.length} photo(s)${sel.some((p) => p.raw) ? ' (+ fichiers RAW)' : ''}</dd>
+    ${printOn() ? `<dt>Envoi</dt><dd>${wiz.print === 'paper' ? `📧 E-mail + 🖨️ ${printSel().length} tirage(s) papier : +${euro(printAmountNow())}` : '📧 Par e-mail seulement'}</dd>` : ''}
     ${(() => {
       const ev = activeEvent(); const f = formulaForCount(sel.length);
       if (!f) return '';
@@ -1028,6 +1034,10 @@ async function saveClient(rootArg) {
       eventPct: activeEvent() ? eventPct(activeEvent().id) : 0,
       formulaId: formulaForCount(sel.length)?.id || '',
       donation: activeEvent()?.id === 'telethon' ? (formulaForCount(sel.length)?.telethon || 0) : 0,
+      printNames: wiz.print === 'paper' ? printSel().map((p) => p.name) : [],
+      printCount: wiz.print === 'paper' ? printSel().length : 0,
+      printAmount: printAmountNow(),
+      printedAt: '',
     };
     await writeClientFiles(c, dir);
     await db.putClient(c);
@@ -1135,7 +1145,7 @@ async function renderPay(where = current === 'wizard' ? 'wizard' : 'direct', pre
   // formule proposée d'après le nombre de photos du client
   if (preselect && c && !c.paid && !payState.formula && c.formulaId && settings.formulas.some((f) => f.id === c.formulaId)) {
     payState.formula = c.formulaId;
-    payState.amount = String(discounted(currentFormula().price, payPct()));
+    payState.amount = String(round2(discounted(currentFormula().price, payPct()) + payExtra()));
   }
   const pct = payPct();
   // dès qu'un client est choisi (parcours ou accueil), la formule découle de ses photos :
@@ -1147,7 +1157,7 @@ async function renderPay(where = current === 'wizard' ? 'wizard' : 'direct', pre
   const locked = Boolean(lockId);
   if (locked && (payState.formula !== lockId || where !== 'wizard')) {
     payState.formula = lockId;
-    payState.amount = c.paid && c.amount ? String(c.amount) : String(discounted(currentFormula().price, pct));
+    payState.amount = c.paid && c.amount ? String(c.amount) : String(round2(discounted(currentFormula().price, pct) + payExtra()));
   }
   payNode.classList.toggle('pay-locked', locked);
   $('#pay-amount', payNode).readOnly = locked;
@@ -1159,6 +1169,8 @@ async function renderPay(where = current === 'wizard' ? 'wizard' : 'direct', pre
   refreshPayOutputs();
 }
 let payClientCache = null;
+// supplément « tirage papier » du client (déjà compris dans le montant s'il a payé)
+const payExtra = () => (payClientCache && !payClientCache.paid ? Number(payClientCache.printAmount) || 0 : 0);
 function payEvent() {
   // un client garde l'événement actif au moment de sa fiche ; sans fiche, on prend l'événement actif
   const c = payClientCache;
@@ -1201,8 +1213,12 @@ function refreshPayOutputs() {
   showPayDonation();
   const f = currentFormula();
   const link = payLink();
+  const extra = payExtra();
+  $('#pay-print', payNode).hidden = !extra;
+  $('#pay-print', payNode).textContent = extra ? `🖨️ dont ${euro(extra)} de tirage papier (${payClientCache.printCount} × ${euro(extra / payClientCache.printCount)}) : imprimé dès le paiement validé` : '';
   const qrWrap = $('#pay-qr-wrap', payNode);
-  qrWrap.hidden = !link;
+  // les liens SumUp ont un prix fixe, sans le tirage : on passe alors par le terminal ou les espèces
+  qrWrap.hidden = !link || extra > 0;
   if (link) {
     try {
       const qr = qrcode(0, 'M');
@@ -1223,7 +1239,7 @@ function bindPay(node) {
     const b = e.target.closest('[data-fid]');
     if (!b || b.disabled) return;
     payState.formula = b.dataset.fid;
-    payState.amount = String(discounted(currentFormula().price, payPct()));
+    payState.amount = String(round2(discounted(currentFormula().price, payPct()) + payExtra()));
     $$('.formula', node).forEach((x) => x.classList.toggle('on', x === b));
     $('#pay-amount', node).value = payState.amount;
     refreshPayOutputs();
@@ -1276,6 +1292,7 @@ async function markPaid(method) {
       syncClientFile(c);
     }
   }
+  await printAfterPayment(payState.clientId);
   if (current === 'wizard') go('wizard', 7);
   else renderPay();
   showCongrats();
@@ -1469,6 +1486,7 @@ async function loadDetailPhotos(c, ask) {
    --------------------------------------------------------- */
 function renderSettings() {
   renderLibName();
+  renderPrintSettings();
   renderBgSettings().catch((e) => console.warn(e));
   $('#theme-grid').innerHTML = THEMES.map((t) => `
     <button class="theme-opt${settings.theme === t.id ? ' on' : ''}" data-theme-id="${t.id}"
@@ -1673,6 +1691,7 @@ function bind() {
   bindBgBar();
   bindBgSettings();
   bindLib();
+  bindPrint();
   $('#btn-home-wipe').addEventListener('click', homeWipeCard);
   $('#reg-keys').addEventListener('click', (e) => { const b = e.target.closest('[data-rk]'); if (b) caisseKey(b.dataset.rk); });
   $('#reg-cancel').addEventListener('click', () => { $('#caisse').hidden = true; });

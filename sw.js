@@ -1,6 +1,6 @@
 /* HTV Flash : fonctionne hors ligne (cache de l'application) */
-const CACHE = 'htvflash-v1.9.11';
-const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'fonds.js', 'fonds-scenes.js', 'fonds-biblio.js', 'vendor/qrcode.js', 'manifest.webmanifest',
+const CACHE = 'htvflash-v1.10.0';
+const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'fonds.js', 'fonds-scenes.js', 'fonds-biblio.js', 'tirage.js', 'vendor/qrcode.js', 'manifest.webmanifest',
   'icons/logo-htvflash.svg', 'icons/logo-htvflash-light.svg', 'icons/telethon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
 
 self.addEventListener('install', (e) => {

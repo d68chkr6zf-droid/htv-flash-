@@ -108,6 +108,18 @@
             <label class="field"><span>N° de portable *</span><input name="tel" type="tel" inputmode="tel" required placeholder="06 12 34 56 78" enterkeyhint="done"></label>
             <p class="muted small">* obligatoire</p>
           </form>
+          <div class="card print-box" id="print-box" hidden>
+            <h3>Comment voulez-vous vos photos ?</h3>
+            <div class="choice-2 print-choice">
+              <button type="button" class="choice" data-print="mail"><span>📧</span><b>Par e-mail seulement</b><small>Photos retouchées envoyées par e-mail</small></button>
+              <button type="button" class="choice" data-print="paper"><span>🖨️</span><b>E-mail + tirage papier</b><small>Tout de suite, en 10 × 15 · <em id="print-price">2,00 €</em> la photo</small></button>
+            </div>
+            <div id="print-pick" hidden>
+              <p class="muted">Touchez la ou les photos à imprimer :</p>
+              <div class="print-photos" id="print-photos"></div>
+              <p class="print-total" id="print-total"></p>
+            </div>
+          </div>
         </div>
 
         <!-- Étape 2 : choix des photos -->
@@ -258,6 +270,7 @@
           </label>
           <div class="pay-total">À payer : <b id="pay-total">0,00 €</b></div>
           <div class="pay-donation" id="pay-donation" hidden></div>
+          <div class="pay-donation" id="pay-print" hidden></div>
         </div>
         <div class="card pay-actions">
           <div class="pay-main">
@@ -316,6 +329,16 @@
             <button class="btn btn-ghost" id="btn-forget-sd" hidden>Oublier</button>
             <button class="btn btn-primary" id="btn-choose-sd">Choisir la carte</button>
           </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>🖨️ Tirage papier</h2>
+        <p class="muted small">À l'étape 3, le client choisit « par e-mail seulement » ou « e-mail + tirage papier » et touche les photos à imprimer. Le prix s'ajoute au paiement et l'impression part dès le paiement validé. Dans la fenêtre d'impression : imprimante Canon SELPHY, papier 10 × 15 cm (4 × 6 po), marges « Aucune ».</p>
+        <div class="folder-card inline">
+          <label class="check-line"><input type="checkbox" id="set-print-on"> Proposer le tirage papier</label>
+          <label class="field" style="max-width:180px"><span>Prix d'un tirage (€)</span><input id="set-print-price" inputmode="decimal"></label>
+          <button class="btn btn-ghost" id="btn-print-test">🖨️ Imprimer une page de test</button>
         </div>
       </div>
 
@@ -545,6 +568,8 @@
   <script src="fonds.js"></script>
   <script src="fonds-scenes.js"></script>
   <script src="fonds-biblio.js"></script>
+  <script src="tirage.js"></script>
   <script src="app.js"></script>
+  <div id="print-area" aria-hidden="true"></div>
 </body>
 </html>
