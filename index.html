@@ -60,6 +60,34 @@
 
       <div class="wiz-body">
 
+        <!-- Étape 3 : texte sur les photos -->
+        <div class="wiz-step" data-step="3">
+          <div class="step-head">
+            <span class="step-big">3</span>
+            <div><h2>Un petit mot sur vos photos ?</h2><p class="muted">Facultatif : écrivez un texte, choisissez la police et regardez l'aperçu. Laissez vide pour des photos sans texte.</p></div>
+          </div>
+          <div class="txt-layout">
+            <div class="card txt-tools">
+              <div class="txt-input-row">
+                <textarea id="txt-input" rows="2" maxlength="80" placeholder="Ex. : Joyeux Noël Léa 🎄" autocomplete="off"></textarea>
+                <button type="button" class="btn btn-ghost" id="txt-clear">Sans texte</button>
+              </div>
+              <div class="txt-suggest" id="txt-suggest"></div>
+              <h3>Police <span class="muted small" id="txt-theme"></span></h3>
+              <div class="txt-fonts" id="txt-fonts"></div>
+              <div class="txt-opts">
+                <div><h3>Couleur</h3><div class="txt-colors" id="txt-colors"></div></div>
+                <div><h3>Position</h3><div class="seg"><button type="button" data-txt-pos="haut">En haut</button><button type="button" data-txt-pos="milieu">Milieu</button><button type="button" data-txt-pos="bas">En bas</button></div></div>
+                <div><h3>Taille</h3><div class="seg"><button type="button" data-txt-size="S">Petit</button><button type="button" data-txt-size="M">Moyen</button><button type="button" data-txt-size="L">Grand</button></div></div>
+              </div>
+            </div>
+            <div class="card txt-prev-card">
+              <h3>Aperçu de vos photos</h3>
+              <div class="txt-preview" id="txt-preview"></div>
+            </div>
+          </div>
+        </div>
+
         <!-- Étape 1 : microSD -->
         <div class="wiz-step" data-step="1">
           <div class="step-head">
@@ -86,9 +114,9 @@
         </div>
 
         <!-- Étape 3 : coordonnées -->
-        <div class="wiz-step" data-step="3">
+        <div class="wiz-step" data-step="4">
           <div class="step-head">
-            <span class="step-big">3</span>
+            <span class="step-big">4</span>
             <div><h2>Vos coordonnées</h2><p class="muted">Pour vous envoyer vos photos retouchées.</p></div>
           </div>
           <div class="card donation" id="donation-box" hidden>
@@ -150,9 +178,9 @@
         </div>
 
         <!-- Étape 4 : droit à l'image -->
-        <div class="wiz-step" data-step="4">
+        <div class="wiz-step" data-step="5">
           <div class="step-head">
-            <span class="step-big">4</span>
+            <span class="step-big">5</span>
             <div><h2>Droit à l'image</h2><p class="muted">Votre choix n'a aucune incidence sur votre commande.</p></div>
           </div>
           <div class="card consent-card">
@@ -165,9 +193,9 @@
         </div>
 
         <!-- Étape 5 : enregistrement -->
-        <div class="wiz-step" data-step="5">
+        <div class="wiz-step" data-step="6">
           <div class="step-head">
-            <span class="step-big">5</span>
+            <span class="step-big">6</span>
             <div><h2>Vérifier que tout est bon</h2><p class="muted">Vos photos sont copiées dans votre dossier pour la retouche.</p></div>
           </div>
           <div class="card recap" id="recap"></div>
@@ -179,16 +207,16 @@
         </div>
 
         <!-- Étape 6 : paiement -->
-        <div class="wiz-step" data-step="6">
+        <div class="wiz-step" data-step="7">
           <div class="step-head">
-            <span class="step-big">6</span>
+            <span class="step-big">7</span>
             <div><h2>Paiement</h2><p class="muted">Choisissez votre formule puis payez par carte.</p></div>
           </div>
           <div class="pay-mount" data-pay-mount="wizard"></div>
         </div>
 
         <!-- Fin -->
-        <div class="wiz-step" data-step="7">
+        <div class="wiz-step" data-step="8">
           <div class="card done-card">
             <div class="big-emoji">🎉</div>
             <h2>Merci <span id="done-name"></span> !</h2>
@@ -569,6 +597,7 @@
   <script src="fonds-scenes.js"></script>
   <script src="fonds-biblio.js"></script>
   <script src="tirage.js"></script>
+  <script src="texte.js"></script>
   <script src="app.js"></script>
   <div id="print-area" aria-hidden="true"></div>
 </body>

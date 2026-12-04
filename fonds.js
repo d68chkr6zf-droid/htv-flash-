@@ -268,10 +268,9 @@ async function bgPhotoCanvas(photo, maxSide = 4500) {
 }
 // fichier JPEG « …_fond.jpg » à copier dans le dossier du client
 async function bgRenderFile(photo) {
-  const src = await bgPhotoCanvas(photo);
-  const out = await bgComposite(src, src.width, src.height);
+  const out = await finalCanvas(photo); // fond vert puis texte (texte.js)
   const blob = await new Promise((r) => out.toBlob(r, 'image/jpeg', 0.92));
-  return new File([blob], `${stem(photo.name)}_fond.jpg`, { type: 'image/jpeg' });
+  return new File([blob], `${stem(photo.name)}_${bgActive() ? 'fond' : 'texte'}.jpg`, { type: 'image/jpeg' });
 }
 
 /* ---------- Aperçu sur les vignettes de l'étape 2 ---------- */

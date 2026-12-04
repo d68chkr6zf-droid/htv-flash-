@@ -69,8 +69,7 @@ async function printPhotos(photos) {
   try {
     const canvases = [];
     for (const p of photos) {
-      const src = await bgPhotoCanvas(p, 2400); // 10 × 15 à 400 dpi environ
-      canvases.push(bgActive() ? await bgComposite(src, src.width, src.height) : src);
+      canvases.push(await finalCanvas(p, 2400)); // 10 × 15 à 400 dpi environ, avec fond et texte
     }
     busy(false);
     await printCanvases(canvases);

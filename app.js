@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.10.1';
+const APP_VERSION = '1.11.0';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -727,7 +727,7 @@ async function ensureRoot() {
     busy(false);
     scheduleSettingsBackup();
     const r = rootHandle;
-    setTimeout(() => { if (current !== 'wizard' || wiz.step >= 6) flushPending(r); }, 1500);
+    setTimeout(() => { if (current !== 'wizard' || wiz.step >= 7) flushPending(r); }, 1500);
     return rootHandle;
   } catch (e) {
     busy(false);
@@ -776,6 +776,7 @@ function ficheText(c) {
     `E-mail          : ${c.email}`,
     `Portable        : ${c.tel}`,
     `Photos choisies : ${c.photos.length}`,
+    c.texte ? `Texte           : « ${c.texte.text.replace(/\n/g, ' ')} » (police ${c.texte.font}, ${c.texte.color}, en ${c.texte.pos})` : '',
     `Envoi           : ${c.printCount ? `e-mail + ${c.printCount} tirage(s) papier (${euro(c.printAmount)}) : ${(c.printNames || []).join(', ')}${c.printedAt ? ' · imprimé' : ''}` : 'e-mail seulement'}`,
     `Droit à l'image : ${c.consent ? 'ACCEPTÉ' : 'REFUSÉ'}`,
     c.consent ? `Texte accepté   : ${settings.consentText.replace(/\n/g, ' ')}` : '',
@@ -817,7 +818,7 @@ async function copyPhotosTo(dir, photos, label, withBg = false) {
     done++;
     if (p.raw) { busy(true, `${label} ${done + 1} / ${total}`, done / total); await copyFile(todo, p.raw); done++; }
     if (withBg) { // version avec le fond choisi, à côté de l'original
-      busy(true, `Pose du fond sur la photo ${names.length} / ${photos.length}`, done / total);
+      busy(true, `${bgActive() ? 'Pose du fond' : 'Pose du texte'} sur la photo ${names.length} / ${photos.length}`, done / total);
       try { await copyFile(todo, await bgRenderFile(p)); } catch (e) { console.warn('fond', e); toast(`Fond non appliqué sur ${p.name}`, 3500); }
       done++;
     }
@@ -838,7 +839,7 @@ async function thumbDataFor(photo) {
 /* ---------------------------------------------------------
    Parcours guidé
    --------------------------------------------------------- */
-const STEPS = ['Carte microSD', 'Photos', 'Coordonnées', "Droit à l'image", 'Enregistrer', 'Paiement'];
+const STEPS = ['Carte microSD', 'Photos', 'Texte', 'Coordonnées', "Droit à l'image", 'Enregistrer', 'Paiement'];
 const wiz = { step: 1, consent: null, savedId: null, print: null, printIds: new Set() };
 
 function renderStepper() {
@@ -849,20 +850,21 @@ function renderStepper() {
   }).join('');
 }
 function showStep(n) {
-  if (wiz.savedId && n < 5) n = 5; // fiche déjà enregistrée : on ne revient plus en arrière
-  wiz.step = Math.min(Math.max(n, 1), 7);
+  if (wiz.savedId && n < 6) n = 6; // fiche déjà enregistrée : on ne revient plus en arrière
+  wiz.step = Math.min(Math.max(n, 1), 8);
   $$('.wiz-step').forEach((s) => s.classList.toggle('active', Number(s.dataset.step) === wiz.step));
-  $('#screen-title').textContent = wiz.step <= 6 ? `Étape ${wiz.step} sur 6` : 'Terminé';
-  $('#stepper').hidden = wiz.step === 7;
+  $('#screen-title').textContent = wiz.step <= 7 ? `Étape ${wiz.step} sur 7` : 'Terminé';
+  $('#stepper').hidden = wiz.step === 8;
   renderStepper();
   // étape 1 : on repart toujours d'une carte à lire (jamais les photos d'une carte précédente)
   if (wiz.step === 1) { if (session.photos.length) loadSession('', [], true); else renderImport(); }
   if (wiz.step === 2) renderSelection();
-  if (wiz.step === 3) { renderDonation(); renderPrintBox(); setTimeout(() => { const f = $$('#client-form input').find((i) => !i.value); if (f) f.focus(); }, 250); }
-  if (wiz.step === 4) renderConsent();
-  if (wiz.step === 5) renderRecap();
-  if (wiz.step === 6) mountPay('wizard');
-  if (wiz.step === 7) renderDone();
+  if (wiz.step === 3) renderTextStep();
+  if (wiz.step === 4) { renderDonation(); renderPrintBox(); setTimeout(() => { const f = $$('#client-form input').find((i) => !i.value); if (f) f.focus(); }, 250); }
+  if (wiz.step === 5) renderConsent();
+  if (wiz.step === 6) renderRecap();
+  if (wiz.step === 7) mountPay('wizard');
+  if (wiz.step === 8) renderDone();
   updateWizNav();
   window.scrollTo({ top: 0 });
 }
@@ -893,29 +895,29 @@ function formErrors(mark = false) {
 function stepProblem(n) {
   if (n === 1 && !session.photos.length) return "Lisez d'abord la carte microSD";
   if (n === 2 && !session.photos.some((p) => p.selected)) return 'Choisissez au moins une photo';
-  if (n === 3) { const e = formErrors(); if (e.length) return `Complétez ${e.join(', ')}`; const pp = printProblem(); if (pp) return pp; }
-  if (n === 4 && wiz.consent === null) return 'Touchez « J\'accepte » ou « Je refuse »';
+  if (n === 4) { const e = formErrors(); if (e.length) return `Complétez ${e.join(', ')}`; const pp = printProblem(); if (pp) return pp; }
+  if (n === 5 && wiz.consent === null) return 'Touchez « J\'accepte » ou « Je refuse »';
   return '';
 }
 function updateWizNav() {
   if (current !== 'wizard') return;
   const s = wiz.step;
   const prev = $('#wiz-prev'), next = $('#wiz-next'), hint = $('#wiz-hint');
-  $('.wiz-nav').hidden = s === 7;
-  prev.style.visibility = s === 1 || (wiz.savedId && s === 5) ? 'hidden' : 'visible';
+  $('.wiz-nav').hidden = s === 8;
+  prev.style.visibility = s === 1 || (wiz.savedId && s === 6) ? 'hidden' : 'visible';
   const problem = stepProblem(s);
   hint.textContent = problem;
   next.classList.toggle('btn-success', false);
-  if (s === 5) next.textContent = wiz.savedId ? 'Passer au paiement →' : '✅ Valider';
-  else if (s === 6) next.textContent = 'Terminer';
+  if (s === 6) next.textContent = wiz.savedId ? 'Passer au paiement →' : '✅ Valider';
+  else if (s === 7) next.textContent = 'Terminer';
   else next.textContent = 'Suivant →';
   next.style.opacity = problem ? .5 : 1;
 }
 async function wizNext() {
   const s = wiz.step;
   const problem = stepProblem(s);
-  if (problem) { if (s === 3) formErrors(true); if (s === 3 && !formErrors().length) $('#print-box').scrollIntoView({ behavior: 'smooth', block: 'center' }); toast(problem); return; }
-  if (s === 5 && !wiz.savedId) {
+  if (problem) { if (s === 4) formErrors(true); if (s === 4 && !formErrors().length) $('#print-box').scrollIntoView({ behavior: 'smooth', block: 'center' }); toast(problem); return; }
+  if (s === 6 && !wiz.savedId) {
     if (wiz.savingAt && Date.now() - wiz.savingAt < 12000) { toast('Enregistrement en cours, patientez…'); return; }
     wiz.savingAt = Date.now();
     // « Valider » : enregistre la fiche et les photos puis passe directement au paiement
@@ -928,10 +930,10 @@ async function wizNext() {
     } catch (e) { console.error(e); busy(false); toast(`Enregistrement impossible : ${e.message || e}`, 5000); }
     finally { wiz.savingAt = 0; }
     // règle : jamais de paiement tant que la fiche n'est pas enregistrée dans le dossier
-    if (wiz.savedId) go('wizard', 6);
+    if (wiz.savedId) go('wizard', 7);
     return;
   }
-  if (s === 6) {
+  if (s === 7) {
     const c = wiz.savedId && (await db.client(wiz.savedId));
     if (c && !c.paid) toast('Paiement à faire plus tard : retrouvez-le dans « Photos à retoucher ».', 3500);
   }
@@ -946,6 +948,7 @@ function newSession({ keepPhotos = false } = {}) {
   wiz.savedId = null;
   wiz.print = null;
   wiz.printIds = new Set();
+  txtReset();
   bgState.wall = ''; bgState.floor = ''; bgState.scene = '';
   wiz.pendingSave = false;
   payState.clientId = '';
@@ -994,6 +997,7 @@ function renderRecap() {
     <dt>Portable</dt><dd>${esc(d.tel)}</dd>
     <dt>Droit à l'image</dt><dd>${wiz.consent === 'yes' ? '👍 Accepté' : '🙅 Refusé'}</dd>
     <dt>Photos</dt><dd>${sel.length} photo(s)${sel.some((p) => p.raw) ? ' (+ fichiers RAW)' : ''}</dd>
+    <dt>Texte</dt><dd>${txtActive() ? `« ${esc(txtState.text.trim())} » <span style="font-family:'${txtFont().name}';font-weight:${txtFont().weight}">${esc(txtFont().label)}</span>` : 'Sans texte'}</dd>
     ${printOn() ? `<dt>Envoi</dt><dd>${wiz.print === 'paper' ? `📧 E-mail + 🖨️ ${printSel().length} tirage(s) papier : +${euro(printAmountNow())}` : '📧 Par e-mail seulement'}</dd>` : ''}
     ${(() => {
       const ev = activeEvent(); const f = formulaForCount(sel.length);
@@ -1014,7 +1018,7 @@ async function saveClient(rootArg) {
   busy(true, 'Création du dossier…', 0);
   try {
     const dir = await uniqueDir(root, base);
-    const names = await copyPhotosTo(dir, sel, 'Copie de la photo', bgActive());
+    const names = await copyPhotosTo(dir, sel, 'Copie de la photo', bgActive() || txtActive());
     const c = {
       id: `c${Date.now()}`,
       ...d,
@@ -1038,6 +1042,7 @@ async function saveClient(rootArg) {
       printCount: wiz.print === 'paper' ? printSel().length : 0,
       printAmount: printAmountNow(),
       printedAt: '',
+      texte: txtActive() ? { text: txtState.text.trim(), font: txtFont().name, color: txtState.color, pos: txtState.pos, size: txtState.size } : null,
     };
     await writeClientFiles(c, dir);
     await db.putClient(c);
@@ -1293,7 +1298,7 @@ async function markPaid(method) {
     }
   }
   await printAfterPayment(payState.clientId);
-  if (current === 'wizard') go('wizard', 7);
+  if (current === 'wizard') go('wizard', 8);
   else renderPay();
   showCongrats();
 }
@@ -1677,7 +1682,8 @@ function bind() {
   $('#btn-sel-all').addEventListener('click', () => { session.photos.forEach((p) => { p.selected = true; }); renderSelection(); });
   $('#btn-sel-none').addEventListener('click', () => { session.photos.forEach((p) => { p.selected = false; }); renderSelection(); });
 
-  // Étape 4
+  bindText();
+  // Étape 5
   $$('[data-consent]').forEach((b) => b.addEventListener('click', () => { wiz.consent = b.dataset.consent; renderConsent(); updateWizNav(); setTimeout(wizNext, 350); }));
 
   // Navigation du parcours
@@ -1756,7 +1762,7 @@ function bind() {
     if (!root) return;
     try {
       const dir = await root.getDirectoryHandle(c.folder, { create: true });
-      const names = await copyPhotosTo(dir, sel, 'Copie de la photo', bgActive());
+      const names = await copyPhotosTo(dir, sel, 'Copie de la photo', bgActive() || txtActive());
       c.photos.push(...names);
       await writeClientFiles(c, dir);
       await db.putClient(c);
