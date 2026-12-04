@@ -6,7 +6,8 @@
    ========================================================= */
 const printPrice = () => Math.max(0, Number(String(settings.printPrice ?? 2).replace(',', '.')) || 0);
 const printOn = () => settings.printOn !== false && printPrice() > 0;
-const printSel = () => session.photos.filter((p) => p.selected && wiz.printIds.has(p.id));
+// version papier : toutes les photos choisies à l'étape 2 sont imprimées
+const printSel = () => session.photos.filter((p) => p.selected);
 const printAmountNow = () => (wiz.print === 'paper' ? printSel().length * printPrice() : 0);
 
 function renderPrintBox() {
@@ -14,24 +15,20 @@ function renderPrintBox() {
   if (!box) return;
   box.hidden = !printOn();
   if (box.hidden) return;
-  const sel = session.photos.filter((p) => p.selected);
-  // on ne garde que les photos encore choisies ; une seule photo : elle est prise d'office
-  wiz.printIds = new Set([...wiz.printIds].filter((id) => sel.some((p) => p.id === id)));
-  if (wiz.print === 'paper' && sel.length === 1) wiz.printIds = new Set([sel[0].id]);
-  $('#print-price').textContent = euro(printPrice());
+  const sel = printSel();
+  const n = sel.length;
+  $('#print-paper-sub').textContent = `Tout de suite, en 10 × 15 : ${n} photo${n > 1 ? 's' : ''} × ${euro(printPrice())} = +${euro(n * printPrice())}`;
   $$('[data-print]').forEach((b) => b.classList.toggle('on', wiz.print === b.dataset.print));
   const pick = $('#print-pick');
   pick.hidden = wiz.print !== 'paper';
   if (!pick.hidden) {
-    $('#print-photos').innerHTML = sel.map((p) => `<button type="button" class="print-ph${wiz.printIds.has(p.id) ? ' on' : ''}" data-print-id="${p.id}">${p.thumb ? `<img src="${p.bgThumb && bgActive() && p.bgThumb.key === bgKey() ? p.bgThumb.url : p.thumb}" alt="">` : `<span>${esc(p.name)}</span>`}<i>🖨️</i></button>`).join('');
-    const n = printSel().length;
-    $('#print-total').textContent = n ? `${n} tirage${n > 1 ? 's' : ''} × ${euro(printPrice())} = ${euro(n * printPrice())}` : 'Touchez la ou les photos à imprimer';
+    $('#print-photos').innerHTML = sel.map((p) => `<div class="print-ph on">${p.thumb ? `<img src="${p.bgThumb && bgActive() && p.bgThumb.key === bgKey() ? p.bgThumb.url : p.thumb}" alt="">` : `<span>${esc(p.name)}</span>`}<i>🖨️</i></div>`).join('');
+    $('#print-total').textContent = `${n} tirage${n > 1 ? 's' : ''} × ${euro(printPrice())} = ${euro(n * printPrice())}`;
   }
 }
 function printProblem() {
   if (!printOn()) return '';
   if (!wiz.print) return 'Choisissez « E-mail seulement » ou « E-mail + tirage papier »';
-  if (wiz.print === 'paper' && !printSel().length) return 'Touchez la ou les photos à imprimer';
   return '';
 }
 function bindPrint() {
@@ -39,13 +36,6 @@ function bindPrint() {
     wiz.print = b.dataset.print;
     renderPrintBox(); updateWizNav();
   }));
-  $('#print-photos').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-print-id]');
-    if (!b) return;
-    const id = b.dataset.printId;
-    if (wiz.printIds.has(id)) wiz.printIds.delete(id); else wiz.printIds.add(id);
-    renderPrintBox(); updateWizNav();
-  });
   $('#set-print-on').addEventListener('change', (e) => { settings.printOn = e.target.checked; saveSettings(); });
   $('#set-print-price').addEventListener('change', (e) => { settings.printPrice = Math.max(0, Number(String(e.target.value).replace(',', '.')) || 0); saveSettings(); renderPrintSettings(); });
   $('#btn-print-test').addEventListener('click', printTestPage);
