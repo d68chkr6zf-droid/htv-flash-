@@ -630,3 +630,12 @@ summary { min-height: 48px; display: flex; align-items: center; font-weight: 600
 .selectable .ph .ph-eye { position: absolute; right: 8px; bottom: 8px; width: 46px; height: 46px; border-radius: 50%; background: rgba(0,0,0,.6); border: 2px solid rgba(255,255,255,.85); display: grid; place-items: center; font-size: 1.35rem; cursor: zoom-in; z-index: 2; }
 .selectable .ph .ph-eye:active { transform: scale(.92); }
 .selectable .ph .ph-name { padding-right: 60px; }
+
+.bg-set-item .bg-pair { position: absolute; right: 6px; bottom: 6px; min-width: 52px; height: 36px; padding: 0 8px; border-radius: 9px; border: 2px solid #fff; background: rgba(0,0,0,.65); color: #fff; font: 700 .78rem system-ui, sans-serif; cursor: pointer; overflow: hidden; }
+.bg-set-item .bg-pair.set { padding: 0; width: 52px; border-color: var(--accent); }
+.bg-set-item .bg-pair img { width: 100%; height: 100%; object-fit: cover; border: 0; opacity: 1; filter: none; border-radius: 0; }
+.pair-box { max-width: 760px; }
+.pair-grid { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; max-height: 50vh; overflow: auto; padding: 4px; }
+.pair-opt { width: 120px; height: 80px; border-radius: 12px; border: 3px solid transparent; padding: 0; overflow: hidden; background: rgba(255,255,255,.08); color: inherit; font-weight: 700; cursor: pointer; }
+.pair-opt img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pair-opt.on { border-color: var(--accent); }

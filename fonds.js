@@ -10,6 +10,7 @@ const bgState = { wall: '', floor: '', scene: '' }; // choix de la séance en co
 let bgCustom = null; // [{ id, theme, kind: 'wall'|'floor', name, blob }]
 const bgImgCache = new Map();
 
+const bgPairs = () => (settings.bgPair && typeof settings.bgPair === 'object' ? settings.bgPair : {}); // mur -> sol associé
 const bgHidden = () => (Array.isArray(settings.bgHidden) ? settings.bgHidden : []); // fonds décochés dans les Réglages
 const bgSeam = () => Math.min(100, Math.max(0, Number(settings.bgSeam ?? 52))); // hauteur de la jonction mur/sol, en % de la hauteur de la photo
 const bgTol = () => Number(settings.bgTol ?? 50); // force du détourage (0 à 100)
@@ -349,6 +350,9 @@ function bindBgBar() {
     // décor complet et mur/sol séparés ne se combinent pas
     if (kind === 'scene' && b.dataset.bgId) { bgState.wall = ''; bgState.floor = ''; }
     if (kind !== 'scene' && b.dataset.bgId) bgState.scene = '';
+    // mur choisi : on choisit aussi le sol qui lui est associé dans les Réglages
+    const pf = kind === 'wall' && b.dataset.bgId && bgPairs()[b.dataset.bgId];
+    if (pf && $(`#bg-floors [data-bg-id="${CSS.escape(pf)}"]`)) bgState.floor = pf;
     $$('#bg-bar [data-bg-kind]').forEach((x) => x.classList.toggle('on', bgState[x.dataset.bgKind] === x.dataset.bgId));
     $('#bg-fine').hidden = !(bgState.wall && bgState.floor);
     bgRefreshTiles();
@@ -367,12 +371,15 @@ async function renderBgSettings() {
   if (!sel) return;
   if (!bgSetTheme) bgSetTheme = currentThemeId();
   sel.innerHTML = THEMES.filter((t) => t.id !== 'auto').map((t) => `<option value="${t.id}"${t.id === bgSetTheme ? ' selected' : ''}>${t.emoji} ${esc(t.name)}</option>`).join('');
+  const floorUrls = {};
+  for (const f of await bgList(bgSetTheme, 'floor')) { try { floorUrls[f.id] = await bgPreviewUrl(f.id); } catch { /* illisible */ } }
+  bgSetFloorUrls = floorUrls;
   const box = async (kind) => {
     const list = await bgList(bgSetTheme, kind);
     const items = await Promise.all(list.map(async (b) => {
       let url; try { url = await bgPreviewUrl(b.id); } catch { return ''; }
       const on = !bgHidden().includes(b.id);
-      return `<div class="bg-set-item${on ? ' on' : ''}" data-bg-pick="${esc(b.id)}" title="${esc(b.name)}"><img src="${url}" alt=""><span class="bg-check">${on ? '✓' : ''}</span>${b.builtin || b.lib ? '' : `<button type="button" class="bg-del" data-bg-del="${b.id}" aria-label="Supprimer">🗑️</button>`}</div>`;
+      return `<div class="bg-set-item${on ? ' on' : ''}" data-bg-pick="${esc(b.id)}" title="${esc(b.name)}"><img src="${url}" alt=""><span class="bg-check">${on ? '✓' : ''}</span>${kind === 'wall' ? bgPairBadge(b.id) : ''}${b.builtin || b.lib ? '' : `<button type="button" class="bg-del" data-bg-del="${b.id}" aria-label="Supprimer">🗑️</button>`}</div>`;
     }));
     return items.join('') || '<p class="muted small">Aucune image pour ce thème.</p>';
   };
@@ -380,6 +387,35 @@ async function renderBgSettings() {
   $('#set-bg-walls').innerHTML = await box('wall');
   $('#set-bg-floors').innerHTML = await box('floor');
   $('#set-bg-tol').value = bgTol();
+}
+let bgSetFloorUrls = {};
+// pastille en bas à droite d'un mur : le sol associé (ou « + Sol » s'il n'y en a pas)
+function bgPairBadge(wallId) {
+  const fid = bgPairs()[wallId];
+  const url = fid && bgSetFloorUrls[fid];
+  return `<button type="button" class="bg-pair${url ? ' set' : ''}" data-bg-pair="${esc(wallId)}" aria-label="Sol associé">${url ? `<img src="${url}" alt="">` : '+ Sol'}</button>`;
+}
+function bgOpenPairPicker(wallId) {
+  const cur = bgPairs()[wallId] || '';
+  const box = document.createElement('div');
+  box.className = 'pin';
+  box.innerHTML = `<div class="pin-box pair-box"><h2>Sol associé à ce mur</h2>
+    <p class="muted">Quand ce mur est choisi à l'étape 2, ce sol est choisi avec lui (le client peut toujours le changer).</p>
+    <div class="pair-grid"><button type="button" class="pair-opt none${cur ? '' : ' on'}" data-pair-floor="">Aucun</button>${Object.entries(bgSetFloorUrls).map(([id, url]) => `<button type="button" class="pair-opt${cur === id ? ' on' : ''}" data-pair-floor="${esc(id)}"><img src="${url}" alt=""></button>`).join('')}</div>
+    <button type="button" class="btn btn-ghost" data-pair-close style="margin-top:14px">Fermer</button></div>`;
+  document.body.appendChild(box);
+  box.addEventListener('click', (e) => {
+    if (e.target.closest('[data-pair-close]') || e.target === box) { box.remove(); return; }
+    const o = e.target.closest('[data-pair-floor]');
+    if (!o) return;
+    const pairs = { ...bgPairs() };
+    if (o.dataset.pairFloor) pairs[wallId] = o.dataset.pairFloor; else delete pairs[wallId];
+    settings.bgPair = pairs;
+    saveSettings();
+    box.remove();
+    const badge = document.querySelector(`[data-bg-pair="${CSS.escape(wallId)}"]`);
+    if (badge) badge.outerHTML = bgPairBadge(wallId);
+  });
 }
 async function bgAddFiles(files, kind) {
   await bgLoadCustom();
@@ -454,6 +490,8 @@ function bindBgSettings() {
   $('#input-bg-wall').addEventListener('change', (e) => { bgAddFiles([...e.target.files], 'wall'); e.target.value = ''; });
   $('#input-bg-floor').addEventListener('change', (e) => { bgAddFiles([...e.target.files], 'floor'); e.target.value = ''; });
   $('#set-bg-lists').addEventListener('click', (e) => {
+    const pb = e.target.closest('[data-bg-pair]');
+    if (pb) { bgOpenPairPicker(pb.dataset.bgPair); return; }
     const d = e.target.closest('[data-bg-del]');
     if (d) { bgDelete(d.dataset.bgDel); return; }
     const it = e.target.closest('[data-bg-pick]');
