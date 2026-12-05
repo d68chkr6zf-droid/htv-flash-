@@ -8,21 +8,26 @@ const printPrice = () => Math.max(0, Number(String(settings.printPrice ?? 2).rep
 const printOn = () => settings.printOn !== false && printPrice() > 0;
 // version papier : toutes les photos choisies à l'étape 2 sont imprimées
 const printSel = () => session.photos.filter((p) => p.selected);
-const printAmountNow = () => (wiz.print === 'paper' ? printSel().length * printPrice() : 0);
+// nombre d'exemplaires de chaque photo (1 par défaut, jusqu'à 10)
+const printQty = (p) => Math.min(10, Math.max(1, Number(wiz.printQty?.[p.id]) || 1));
+const printCountNow = () => (wiz.print === 'paper' ? printSel().reduce((n, p) => n + printQty(p), 0) : 0);
+const printAmountNow = () => printCountNow() * printPrice();
 
 function renderPrintBox() {
   const box = $('#print-box');
   if (!box) return;
   box.hidden = !printOn();
   if (box.hidden) return;
+  if (!wiz.printQty) wiz.printQty = {};
   const sel = printSel();
-  const n = sel.length;
-  $('#print-paper-sub').textContent = `Tout de suite, en 10 × 15 : ${n} photo${n > 1 ? 's' : ''} × ${euro(printPrice())} = +${euro(n * printPrice())}`;
+  const n = sel.reduce((k, p) => k + printQty(p), 0);
+  $('#print-paper-sub').textContent = `Tout de suite, en 10 × 15 : ${euro(printPrice())} le tirage${wiz.print === 'paper' ? ` · ${n} tirage${n > 1 ? 's' : ''} = +${euro(n * printPrice())}` : ''}`;
   $$('[data-print]').forEach((b) => b.classList.toggle('on', wiz.print === b.dataset.print));
   const pick = $('#print-pick');
   pick.hidden = wiz.print !== 'paper';
   if (!pick.hidden) {
-    $('#print-photos').innerHTML = sel.map((p) => `<div class="print-ph on">${p.thumb ? `<img src="${p.bgThumb && bgActive() && p.bgThumb.key === bgKey() ? p.bgThumb.url : p.thumb}" alt="">` : `<span>${esc(p.name)}</span>`}<i>🖨️</i></div>`).join('');
+    $('#print-photos').innerHTML = sel.map((p) => `<div class="print-item"><div class="print-ph on">${p.thumb ? `<img src="${p.bgThumb && bgActive() && p.bgThumb.key === bgKey() ? p.bgThumb.url : p.thumb}" alt="">` : `<span>${esc(p.name)}</span>`}<i>×${printQty(p)}</i></div>
+      <div class="qty"><button type="button" data-qty="-1" data-qid="${p.id}" ${printQty(p) <= 1 ? 'disabled' : ''} aria-label="Un de moins">−</button><b>${printQty(p)}</b><button type="button" data-qty="1" data-qid="${p.id}" ${printQty(p) >= 10 ? 'disabled' : ''} aria-label="Un de plus">+</button></div></div>`).join('');
     $('#print-total').textContent = `${n} tirage${n > 1 ? 's' : ''} × ${euro(printPrice())} = ${euro(n * printPrice())}`;
   }
 }
@@ -36,6 +41,14 @@ function bindPrint() {
     wiz.print = b.dataset.print;
     renderPrintBox(); updateWizNav();
   }));
+  $('#print-photos').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-qty]');
+    if (!b || b.disabled) return;
+    const p = session.photos.find((x) => x.id === b.dataset.qid);
+    if (!p) return;
+    wiz.printQty[p.id] = Math.min(10, Math.max(1, printQty(p) + Number(b.dataset.qty)));
+    renderPrintBox();
+  });
   $('#set-print-on').addEventListener('change', (e) => { settings.printOn = e.target.checked; saveSettings(); });
   $('#set-print-price').addEventListener('change', (e) => { settings.printPrice = Math.max(0, Number(String(e.target.value).replace(',', '.')) || 0); saveSettings(); renderPrintSettings(); });
   $('#btn-print-test').addEventListener('click', printTestPage);
@@ -63,13 +76,14 @@ async function printCanvases(canvases) {
   window.print(); // bloque jusqu'à la fermeture de la fenêtre d'impression
   area.innerHTML = '';
 }
-async function printPhotos(photos) {
+async function printPhotos(photos, copies = {}) {
   if (!photos.length) return false;
   busy(true, 'Préparation du tirage papier…');
   try {
     const canvases = [];
     for (const p of photos) {
-      canvases.push(await finalCanvas(p, 2400)); // 10 × 15 à 400 dpi environ, avec fond et texte
+      const c = await finalCanvas(p, 2400); // 10 × 15 à 400 dpi environ, avec fond et texte
+      for (let k = 0; k < (Number(copies[p.name]) || 1); k++) canvases.push(c);
     }
     busy(false);
     await printCanvases(canvases);
@@ -101,7 +115,7 @@ async function printAfterPayment(clientId) {
   if (!c || !c.printCount || c.printedAt) return;
   const photos = session.photos.filter((p) => (c.printNames || []).includes(p.name));
   if (!photos.length) return;
-  if (await printPhotos(photos)) {
+  if (await printPhotos(photos, c.printQty || {})) {
     c.printedAt = new Date().toISOString();
     await db.putClient(c);
     syncClientFile(c);

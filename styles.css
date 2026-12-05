@@ -619,3 +619,10 @@ summary { min-height: 48px; display: flex; align-items: center; font-weight: 600
 .txt-preview { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; max-height: 62vh; overflow: auto; }
 .txt-prev { width: 100%; height: auto; border-radius: 12px; display: block; background: rgba(255,255,255,.05); aspect-ratio: 3 / 2; object-fit: contain; }
 .txt-prev-card { position: sticky; top: 12px; }
+
+.print-item { display: grid; gap: 6px; justify-items: center; }
+.print-ph i { display: block !important; font-style: normal; font-weight: 800; background: var(--accent); color: #111; border-radius: 999px; padding: 2px 9px; font-size: 1rem; }
+.qty { display: inline-flex; align-items: center; gap: 8px; }
+.qty button { width: 46px; height: 46px; border-radius: 50%; border: 2px solid var(--accent); background: transparent; color: inherit; font-size: 1.6rem; line-height: 1; cursor: pointer; }
+.qty button:disabled { opacity: .3; cursor: default; }
+.qty b { min-width: 28px; text-align: center; font-size: 1.3rem; }

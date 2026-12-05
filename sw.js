@@ -1,5 +1,5 @@
 /* HTV Flash : fonctionne hors ligne (cache de l'application) */
-const CACHE = 'htvflash-v1.11.1';
+const CACHE = 'htvflash-v1.11.2';
 const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'fonds.js', 'fonds-scenes.js', 'fonds-biblio.js', 'tirage.js', 'texte.js', 'polices/mountains-of-christmas.woff2', 'polices/snowburst-one.woff2', 'polices/creepster.woff2', 'polices/great-vibes.woff2', 'polices/parisienne.woff2', 'polices/pacifico.woff2', 'polices/dancing-script.woff2', 'polices/amatic-sc.woff2', 'polices/monoton.woff2', 'polices/chewy.woff2', 'polices/playfair-display.woff2', 'polices/lobster.woff2', 'vendor/qrcode.js', 'manifest.webmanifest',
   'icons/logo-htvflash.svg', 'icons/logo-htvflash-light.svg', 'icons/telethon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
 

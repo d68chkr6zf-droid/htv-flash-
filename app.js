@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.11.1';
+const APP_VERSION = '1.11.2';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -777,7 +777,7 @@ function ficheText(c) {
     `Portable        : ${c.tel}`,
     `Photos choisies : ${c.photos.length}`,
     c.texte ? `Texte           : « ${c.texte.text.replace(/\n/g, ' ')} » (police ${c.texte.font}, ${c.texte.color}, en ${c.texte.pos})` : '',
-    `Envoi           : ${c.printCount ? `e-mail + ${c.printCount} tirage(s) papier (${euro(c.printAmount)}) : ${(c.printNames || []).join(', ')}${c.printedAt ? ' · imprimé' : ''}` : 'e-mail seulement'}`,
+    `Envoi           : ${c.printCount ? `e-mail + ${c.printCount} tirage(s) papier (${euro(c.printAmount)}) : ${(c.printNames || []).map((n) => `${n}${(c.printQty || {})[n] > 1 ? ` ×${c.printQty[n]}` : ''}`).join(', ')}${c.printedAt ? ' · imprimé' : ''}` : 'e-mail seulement'}`,
     `Droit à l'image : ${c.consent ? 'ACCEPTÉ' : 'REFUSÉ'}`,
     c.consent ? `Texte accepté   : ${settings.consentText.replace(/\n/g, ' ')}` : '',
     `Paiement        : ${c.paid ? `PAYÉ (${c.payMethod === 'cash' ? 'espèces' : 'carte SumUp'}) ${euro(c.amount)}${c.formula ? ` · ${c.formula}` : ''}` : 'en attente'}`,
@@ -948,6 +948,7 @@ function newSession({ keepPhotos = false } = {}) {
   wiz.savedId = null;
   wiz.print = null;
   wiz.printIds = new Set();
+  wiz.printQty = {};
   txtReset();
   bgState.wall = ''; bgState.floor = ''; bgState.scene = '';
   wiz.pendingSave = false;
@@ -998,7 +999,7 @@ function renderRecap() {
     <dt>Droit à l'image</dt><dd>${wiz.consent === 'yes' ? '👍 Accepté' : '🙅 Refusé'}</dd>
     <dt>Photos</dt><dd>${sel.length} photo(s)${sel.some((p) => p.raw) ? ' (+ fichiers RAW)' : ''}</dd>
     <dt>Texte</dt><dd>${txtActive() ? `« ${esc(txtState.text.trim())} » <span style="font-family:'${txtFont().name}';font-weight:${txtFont().weight}">${esc(txtFont().label)}</span>` : 'Sans texte'}</dd>
-    ${printOn() ? `<dt>Envoi</dt><dd>${wiz.print === 'paper' ? `📧 E-mail + 🖨️ ${printSel().length} tirage(s) papier : +${euro(printAmountNow())}` : '📧 Par e-mail seulement'}</dd>` : ''}
+    ${printOn() ? `<dt>Envoi</dt><dd>${wiz.print === 'paper' ? `📧 E-mail + 🖨️ ${printCountNow()} tirage(s) papier : +${euro(printAmountNow())}` : '📧 Par e-mail seulement'}</dd>` : ''}
     ${(() => {
       const ev = activeEvent(); const f = formulaForCount(sel.length);
       if (!f) return '';
@@ -1039,7 +1040,8 @@ async function saveClient(rootArg) {
       formulaId: formulaForCount(sel.length)?.id || '',
       donation: activeEvent()?.id === 'telethon' ? (formulaForCount(sel.length)?.telethon || 0) : 0,
       printNames: wiz.print === 'paper' ? printSel().map((p) => p.name) : [],
-      printCount: wiz.print === 'paper' ? printSel().length : 0,
+      printCount: printCountNow(),
+      printQty: wiz.print === 'paper' ? Object.fromEntries(printSel().map((p) => [p.name, printQty(p)])) : {},
       printAmount: printAmountNow(),
       printedAt: '',
       texte: txtActive() ? { text: txtState.text.trim(), font: txtFont().name, color: txtState.color, pos: txtState.pos, size: txtState.size } : null,
