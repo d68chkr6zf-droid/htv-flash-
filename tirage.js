@@ -26,8 +26,9 @@ function renderPrintBox() {
   const pick = $('#print-pick');
   pick.hidden = wiz.print !== 'paper';
   if (!pick.hidden) {
-    $('#print-photos').innerHTML = sel.map((p) => `<div class="print-item"><div class="print-ph on">${p.thumb ? `<img src="${p.bgThumb && bgActive() && p.bgThumb.key === bgKey() ? p.bgThumb.url : p.thumb}" alt="">` : `<span>${esc(p.name)}</span>`}<i>×${printQty(p)}</i></div>
+    $('#print-photos').innerHTML = sel.map((p) => `<div class="print-item"><div class="print-ph on">${p.thumb ? `<img src="${p.thumb}" data-final-id="${p.id}" alt="">` : `<span>${esc(p.name)}</span>`}<i>×${printQty(p)}</i></div>
       <div class="qty"><button type="button" data-qty="-1" data-qid="${p.id}" ${printQty(p) <= 1 ? 'disabled' : ''} aria-label="Un de moins">−</button><b>${printQty(p)}</b><button type="button" data-qty="1" data-qid="${p.id}" ${printQty(p) >= 10 ? 'disabled' : ''} aria-label="Un de plus">+</button></div></div>`).join('');
+    fillFinalThumbs($('#print-photos'));
     $('#print-total').textContent = `${n} tirage${n > 1 ? 's' : ''} × ${euro(printPrice())} = ${euro(n * printPrice())}`;
   }
 }

@@ -626,3 +626,7 @@ summary { min-height: 48px; display: flex; align-items: center; font-weight: 600
 .qty button { width: 46px; height: 46px; border-radius: 50%; border: 2px solid var(--accent); background: transparent; color: inherit; font-size: 1.6rem; line-height: 1; cursor: pointer; }
 .qty button:disabled { opacity: .3; cursor: default; }
 .qty b { min-width: 28px; text-align: center; font-size: 1.3rem; }
+
+.selectable .ph .ph-eye { position: absolute; right: 8px; bottom: 8px; width: 46px; height: 46px; border-radius: 50%; background: rgba(0,0,0,.6); border: 2px solid rgba(255,255,255,.85); display: grid; place-items: center; font-size: 1.35rem; cursor: zoom-in; z-index: 2; }
+.selectable .ph .ph-eye:active { transform: scale(.92); }
+.selectable .ph .ph-name { padding-right: 60px; }

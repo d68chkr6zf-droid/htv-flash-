@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.11.2';
+const APP_VERSION = '1.11.4';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -592,7 +592,10 @@ function photoTile(photo, { selectable = false, list = [] } = {}) {
     b.appendChild(img);
     if (photo.thumb) img.src = photo.thumb; else if (io) io.observe(img); else requestThumb(photo, img);
   }
-  b.insertAdjacentHTML('beforeend', `<span class="ph-name">${esc(photo.name)}${photo.raw ? ' + RAW' : ''}</span>${photo.rawOnly ? '<span class="ph-badge">RAW</span>' : ''}${selectable ? '<span class="ph-check">✓</span>' : ''}`);
+  b.insertAdjacentHTML('beforeend', `<span class="ph-name">${esc(photo.name)}${photo.raw ? ' + RAW' : ''}</span>${photo.rawOnly ? '<span class="ph-badge">RAW</span>' : ''}${selectable ? '<span class="ph-check">✓</span><span class="ph-eye" role="button" aria-label="Voir en grand">👁️</span>' : ''}`);
+  // l'œil : voir la photo en grand (avec le fond et le texte) sans la choisir
+  const eye = b.querySelector('.ph-eye');
+  if (eye) eye.addEventListener('click', (e) => { e.stopPropagation(); openViewer(list, photo, selectable); });
 
   // sélectionnable : un toucher = choisir (pas de plein écran) ; sinon toucher = agrandir
   let timer, long = false;
@@ -663,6 +666,17 @@ function showViewer() {
       const deg = { 3: 180, 6: 90, 8: -90 }[orientation];
       if (deg) { img.style.transform = `rotate(${deg}deg)`; if (deg !== 180) img.classList.add('rot'); }
     }).catch(() => { if (token === viewer.token) toast('Aperçu indisponible pour ce fichier RAW'); });
+  }
+  // photo finale : fond vert et texte appliqués
+  if (typeof bgActive === 'function' && (bgActive() || (typeof txtActive === 'function' && txtActive()))) {
+    const token = (viewer.token = (viewer.token || 0) + 1);
+    finalCanvas(p, 2000).then((c) => new Promise((r) => c.toBlob(r, 'image/jpeg', 0.9))).then((blob) => {
+      if (token !== viewer.token || !blob) return;
+      if (viewer.url) URL.revokeObjectURL(viewer.url);
+      viewer.url = URL.createObjectURL(blob);
+      img.style.transform = ''; img.classList.remove('rot');
+      img.src = viewer.url;
+    }).catch((e) => console.warn('aperçu final', e));
   }
   $('#viewer-name').textContent = `${viewer.idx + 1} / ${viewer.list.length} · ${p.name}`;
   const tg = $('#viewer-toggle');
@@ -1006,8 +1020,9 @@ function renderRecap() {
       const pct = ev ? eventPct(ev.id) : 0;
       return `<dt>Formule</dt><dd>${esc(formulaName(f))} : ${priceHTML(f, pct)}</dd>${ev ? `<dt>${esc(ev.name)}</dt><dd>${pct ? `−${pct} %` : ''}${ev.id === 'telethon' ? ` · ${euro(f.telethon)} reversés au Téléthon` : ''}</dd>` : ''}`;
     })()}
-    <div class="thumbs">${sel.slice(0, 24).map((p) => (p.thumb ? `<img src="${p.thumb}" alt="">` : '')).join('')}${sel.length > 24 ? `<span class="muted">+${sel.length - 24}</span>` : ''}</div>`;
+    <div class="thumbs">${sel.slice(0, 24).map((p) => (p.thumb ? `<img src="${p.thumb}" data-final-id="${p.id}" alt="">` : '')).join('')}${sel.length > 24 ? `<span class="muted">+${sel.length - 24}</span>` : ''}</div>`;
   renderFolderNames();
+  fillFinalThumbs($('#recap')); // photo finale (fond + texte) plutôt que la photo sur fond vert
 }
 
 async function saveClient(rootArg) {

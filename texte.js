@@ -184,3 +184,28 @@ function bindText() {
   $$('[data-txt-pos]').forEach((b) => b.addEventListener('click', () => { txtState.pos = b.dataset.txtPos; $$('[data-txt-pos]').forEach((x) => x.classList.toggle('on', x === b)); txtPreview(); }));
   $$('[data-txt-size]').forEach((b) => b.addEventListener('click', () => { txtState.size = b.dataset.txtSize; $$('[data-txt-size]').forEach((x) => x.classList.toggle('on', x === b)); txtPreview(); }));
 }
+
+// vignette de la photo finale (fond vert + texte), mise en cache tant que rien ne change
+async function finalThumbUrl(p) {
+  const base = (bgActive() ? await bgThumbFor(p) : '') || p.thumb;
+  if (!base || !txtActive()) return base || '';
+  const key = `${base}|${txtKey()}`;
+  if (p.finalThumb && p.finalThumb.key === key) return p.finalThumb.url;
+  await txtLoadFonts();
+  const img = await new Promise((r) => { const im = new Image(); im.onload = () => r(im); im.onerror = () => r(null); im.src = base; });
+  if (!img) return base;
+  const c = Object.assign(document.createElement('canvas'), { width: img.naturalWidth, height: img.naturalHeight });
+  const ctx = c.getContext('2d');
+  ctx.drawImage(img, 0, 0);
+  txtDraw(ctx, c.width, c.height);
+  const url = c.toDataURL('image/jpeg', 0.85);
+  p.finalThumb = { key, url };
+  return url;
+}
+// remplace les vignettes [data-final-id] par la photo finale
+async function fillFinalThumbs(root) {
+  for (const im of $$('img[data-final-id]', root)) {
+    const p = session.photos.find((x) => x.id === im.dataset.finalId);
+    if (p) { try { const u = await finalThumbUrl(p); if (u) im.src = u; } catch (e) { console.warn(e); } }
+  }
+}
