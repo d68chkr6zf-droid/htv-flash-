@@ -10,6 +10,7 @@ const bgState = { wall: '', floor: '', scene: '' }; // choix de la séance en co
 let bgCustom = null; // [{ id, theme, kind: 'wall'|'floor', name, blob }]
 const bgImgCache = new Map();
 
+const bgHidden = () => (Array.isArray(settings.bgHidden) ? settings.bgHidden : []); // fonds décochés dans les Réglages
 const bgSeam = () => Math.min(100, Math.max(0, Number(settings.bgSeam ?? 52))); // hauteur de la jonction mur/sol, en % de la hauteur de la photo
 const bgTol = () => Number(settings.bgTol ?? 50); // force du détourage (0 à 100)
 const bgActive = () => Boolean(bgState.wall || bgState.floor || bgState.scene);
@@ -311,7 +312,9 @@ async function renderBgBar() {
   const th = THEMES.find((t) => t.id === theme);
   if (libHandle && !libScanned && (await libPerm(false))) await libScan();
   $('#bg-lib-ask').hidden = !(libHandle && !libScanned);
-  const [walls, floors, scenes] = await Promise.all([bgList(theme, 'wall'), bgList(theme, 'floor'), bgList(theme, 'scene')]);
+  // seuls les fonds cochés dans les Réglages sont proposés aux clients
+  const shown = (l) => l.filter((b) => !bgHidden().includes(b.id));
+  const [walls, floors, scenes] = (await Promise.all([bgList(theme, 'wall'), bgList(theme, 'floor'), bgList(theme, 'scene')])).map(shown);
   if (bgState.scene && !scenes.some((b) => b.id === bgState.scene)) bgState.scene = '';
   if (bgState.wall && !walls.some((b) => b.id === bgState.wall)) bgState.wall = '';
   if (bgState.floor && !floors.some((b) => b.id === bgState.floor)) bgState.floor = '';
@@ -366,8 +369,12 @@ async function renderBgSettings() {
   sel.innerHTML = THEMES.filter((t) => t.id !== 'auto').map((t) => `<option value="${t.id}"${t.id === bgSetTheme ? ' selected' : ''}>${t.emoji} ${esc(t.name)}</option>`).join('');
   const box = async (kind) => {
     const list = await bgList(bgSetTheme, kind);
-    const items = await Promise.all(list.map(async (b) => `<div class="bg-set-item"><img src="${await bgPreviewUrl(b.id)}" alt=""><span class="small">${esc(b.name)}${b.credit ? `<br><span class="muted">Photo : ${esc(b.credit)}</span>` : ''}</span>${b.builtin ? '' : `<button type="button" class="btn btn-ghost bg-del" data-bg-del="${b.id}">🗑️</button>`}</div>`));
-    return items.join('');
+    const items = await Promise.all(list.map(async (b) => {
+      let url; try { url = await bgPreviewUrl(b.id); } catch { return ''; }
+      const on = !bgHidden().includes(b.id);
+      return `<div class="bg-set-item${on ? ' on' : ''}" data-bg-pick="${esc(b.id)}" title="${esc(b.name)}"><img src="${url}" alt=""><span class="bg-check">${on ? '✓' : ''}</span>${b.builtin || b.lib ? '' : `<button type="button" class="bg-del" data-bg-del="${b.id}" aria-label="Supprimer">🗑️</button>`}</div>`;
+    }));
+    return items.join('') || '<p class="muted small">Aucune image pour ce thème.</p>';
   };
   $('#set-bg-scenes').innerHTML = await box('scene');
   $('#set-bg-walls').innerHTML = await box('wall');
@@ -446,6 +453,20 @@ function bindBgSettings() {
   $('#input-bg-scene').addEventListener('change', (e) => { bgAddFiles([...e.target.files], 'scene'); e.target.value = ''; });
   $('#input-bg-wall').addEventListener('change', (e) => { bgAddFiles([...e.target.files], 'wall'); e.target.value = ''; });
   $('#input-bg-floor').addEventListener('change', (e) => { bgAddFiles([...e.target.files], 'floor'); e.target.value = ''; });
-  $('#set-bg-lists').addEventListener('click', (e) => { const b = e.target.closest('[data-bg-del]'); if (b) bgDelete(b.dataset.bgDel); });
+  $('#set-bg-lists').addEventListener('click', (e) => {
+    const d = e.target.closest('[data-bg-del]');
+    if (d) { bgDelete(d.dataset.bgDel); return; }
+    const it = e.target.closest('[data-bg-pick]');
+    if (!it) return;
+    // cocher / décocher : l'image reste dans la bibliothèque, mais n'est proposée aux clients que si elle est cochée
+    const id = it.dataset.bgPick;
+    const h = new Set(bgHidden());
+    if (h.has(id)) h.delete(id); else h.add(id);
+    settings.bgHidden = [...h];
+    saveSettings();
+    const on = !h.has(id);
+    it.classList.toggle('on', on);
+    it.querySelector('.bg-check').textContent = on ? '✓' : '';
+  });
   $('#set-bg-tol').addEventListener('change', (e) => { settings.bgTol = Number(e.target.value); saveSettings(); });
 }

@@ -551,9 +551,13 @@ summary { min-height: 48px; display: flex; align-items: center; font-weight: 600
 .bg-none { font-size: .68rem; font-weight: 700; line-height: 1.2; background: linear-gradient(135deg, #2fb24c, #13852f); color: #fff; }
 .bg-fine { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: center; }
 .bg-set-grid { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 10px; }
-.bg-set-item { width: 140px; display: grid; gap: 4px; text-align: center; }
-.bg-set-item img { width: 140px; height: 94px; object-fit: cover; border-radius: 10px; border: 1px solid var(--border); }
-.bg-set-item .bg-del { min-height: 36px; padding: 4px; }
+.bg-set-item { position: relative; width: 140px; height: 94px; cursor: pointer; border-radius: 12px; }
+.bg-set-item img { width: 140px; height: 94px; object-fit: cover; border-radius: 12px; border: 3px solid transparent; display: block; opacity: .4; filter: grayscale(.7); transition: opacity .15s, filter .15s; }
+.bg-set-item.on img { border-color: var(--accent); opacity: 1; filter: none; }
+.bg-set-item .bg-check { position: absolute; left: 6px; top: 6px; width: 30px; height: 30px; border-radius: 50%; border: 2px solid #fff; background: rgba(0,0,0,.45); color: #111; font-weight: 800; display: grid; place-items: center; font-size: 1.1rem; }
+.bg-set-item.on .bg-check { background: var(--accent); border-color: var(--accent); }
+.bg-set-item .bg-del { position: absolute; right: 6px; top: 6px; width: 34px; height: 34px; border-radius: 50%; border: 0; background: rgba(0,0,0,.6); font-size: 1rem; cursor: pointer; padding: 0; }
+.bg-pick-help { font-weight: 600; margin: 4px 0 10px; }
 
 .bg-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .bg-col { display: grid; gap: 6px; align-content: start; padding: 8px 10px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); min-width: 0; }
