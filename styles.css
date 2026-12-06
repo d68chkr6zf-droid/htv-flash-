@@ -463,10 +463,15 @@ summary { min-height: 48px; display: flex; align-items: center; font-weight: 600
 #pin { z-index: 100; }
 
 /* ---------- Effacer la carte (accueil) ---------- */
-.home-wipe { display: flex; justify-content: center; align-items: center; gap: 28px; margin: 26px 0 10px; flex-wrap: wrap; }
-.home-tt { background: #fff; border-radius: 16px; padding: 10px 18px; box-shadow: 0 6px 20px rgba(0,0,0,.35); display: inline-flex; }
+.home-wipe { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 28px; margin: 26px 0 10px; }
+.home-wipe > .btn { grid-column: 2; }
+/* logos Téléthon : remplissent les coins en bas à gauche et à droite */
+.home-tt { background: #fff; border-radius: 22px; padding: 18px 26px; box-shadow: 0 8px 26px rgba(0,0,0,.4); display: flex; align-items: center; justify-content: center; min-height: 150px; }
+.home-tt:first-child { grid-column: 1; }
+.home-tt:last-child { grid-column: 3; }
 .home-tt[hidden] { display: none; }
-.home-tt img { height: 56px; width: auto; display: block; }
+.home-tt img { width: 100%; max-height: 130px; height: auto; object-fit: contain; display: block; }
+@media (max-width: 800px) { .home-wipe { grid-template-columns: 1fr; } .home-wipe > * { grid-column: 1 !important; } .home-tt { min-height: 90px; } }
 .home-wipe .btn { min-width: 280px; border-color: color-mix(in srgb, var(--danger) 55%, transparent); }
 
 /* ---------- Page Félicitations ---------- */
