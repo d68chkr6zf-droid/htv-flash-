@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.11.8';
+const APP_VERSION = '1.11.9';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -840,8 +840,17 @@ async function copyPhotosTo(dir, photos, label, withBg = false) {
   return names;
 }
 
+// réduit une image (url ou fichier) en petite vignette data:URL
+async function smallThumbData(src, w = 180) {
+  const bmp = await createImageBitmap(src instanceof Blob ? src : await (await fetch(src)).blob());
+  const c = Object.assign(document.createElement('canvas'), { width: w, height: Math.round((bmp.height / bmp.width) * w) });
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.8);
+}
 async function thumbDataFor(photo) {
   if (!photo) return '';
+  // photo finale (fond + texte) si un fond ou un texte est choisi
+  if (bgActive() || txtActive()) { try { const u = await finalThumbUrl(photo); if (u) return await smallThumbData(u); } catch (e) { console.warn(e); } }
   try {
     const url = await makeThumb(photo, 180);
     const blob = await (await fetch(url)).blob();
@@ -1495,12 +1504,21 @@ async function loadDetailPhotos(c, ask) {
   if (token !== detailToken) return; // un autre affichage a démarré entre-temps
   // un RAW accompagné de son JPEG n'est pas affiché deux fois
   const jpegStems = new Set(entries.filter((e) => IMG_EXT.includes(ext(e.name))).map((e) => stem(e.name).toLowerCase()));
-  const shown = entries.filter((e) => IMG_EXT.includes(ext(e.name)) || !jpegStems.has(stem(e.name).toLowerCase()));
+  let shown = entries.filter((e) => IMG_EXT.includes(ext(e.name)) || !jpegStems.has(stem(e.name).toLowerCase()));
+  // photos finales : si « NOM_fond.jpg » ou « NOM_texte.jpg » existe, on cache l'original sur fond vert (et son RAW)
+  const finalStems = new Set(entries.map((e) => /^(.*)_(fond|texte)$/i.exec(stem(e.name))?.[1]?.toLowerCase()).filter(Boolean));
+  shown = shown.filter((e) => !finalStems.has(stem(e.name).toLowerCase()));
+  const finals = shown.filter((e) => /_(fond|texte)$/i.test(stem(e.name)));
+  // la vignette de la liste des clients devient la photo finale
+  if (finals.length && !c.thumbFinal) {
+    try { c.thumbData = await smallThumbData(finals[0].file); c.thumbFinal = true; await db.putClient(c); } catch (e) { console.warn(e); }
+  }
   detailPhotos = shown.map((e, i) => ({ id: `d${i}`, name: e.name, file: e.file, raw: null, rawOnly: RAW_EXT.includes(ext(e.name)), thumb: null, selected: false }));
   if (!detailPhotos.length) { empty.hidden = false; empty.textContent = 'Aucune photo dans ce dossier.'; }
   const frag = document.createDocumentFragment();
   detailPhotos.forEach((p) => frag.appendChild(photoTile(p, { list: detailPhotos })));
   grid.appendChild(frag);
+  $('#cd-print').hidden = !detailPhotos.some((p) => !p.rawOnly);
 }
 
 /* ---------------------------------------------------------
@@ -1765,14 +1783,14 @@ function bind() {
   });
   $('#cd-pay').addEventListener('click', () => { payState.clientId = detailId; payState.formula = null; payState.amount = ''; go('payment'); });
   $('#cd-delete').addEventListener('click', async () => {
-    const b = $('#cd-delete');
-    if (!b.dataset.confirm) { b.dataset.confirm = '1'; b.textContent = 'Toucher encore pour confirmer'; setTimeout(() => { delete b.dataset.confirm; b.textContent = 'Retirer de la liste'; }, 4000); return; }
-    delete b.dataset.confirm;
-    b.textContent = 'Retirer de la liste';
+    const c = await db.client(detailId);
+    if (!c) return;
+    if (!(await askPin(settings.pinHash ? 'check' : 'create', `Supprimer ${c.prenom} ${c.nom} de la liste`))) return;
     await db.delClient(detailId);
     toast('Client retiré de la liste (son dossier et ses photos sont conservés).', 4000);
     go('clients');
   });
+  $('#cd-print').addEventListener('click', reprintClient);
   $('#cd-add').addEventListener('click', async () => {
     const c = await db.client(detailId);
     const sel = session.photos.filter((p) => p.selected);

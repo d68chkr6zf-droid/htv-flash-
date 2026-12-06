@@ -122,3 +122,35 @@ async function printAfterPayment(clientId) {
     syncClientFile(c);
   }
 }
+
+// depuis la fiche d'un client : réimprimer ses photos (si l'impression a échoué pendant le parcours)
+async function reprintClient() {
+  const c = await db.client(detailId);
+  const photos = detailPhotos.filter((p) => !p.rawOnly);
+  if (!c || !photos.length) return;
+  // nombre d'exemplaires : celui commandé (par photo d'origine), sinon 1
+  const qty = c.printQty || {};
+  const copiesOf = (p) => {
+    const base = stem(p.name.replace(/^✨ /, '')).replace(/_(fond|texte)$/i, '').toLowerCase();
+    const k = Object.keys(qty).find((n) => stem(n).toLowerCase() === base);
+    return k ? Number(qty[k]) || 1 : 1;
+  };
+  const total = photos.reduce((n, p) => n + copiesOf(p), 0);
+  if (!(await confirmBox('Imprimer les photos ?', `${total} tirage(s) 10 × 15 de ${c.prenom} ${c.nom}${c.printCount ? ` (commande : ${c.printCount} tirage(s))` : ''}.`, '🖨️ Imprimer'))) return;
+  busy(true, 'Préparation du tirage papier…');
+  try {
+    const canvases = [];
+    for (const p of photos) {
+      const bmp = await createImageBitmap(p.file);
+      const s = Math.min(1, 2400 / Math.max(bmp.width, bmp.height));
+      const cv = Object.assign(document.createElement('canvas'), { width: Math.round(bmp.width * s), height: Math.round(bmp.height * s) });
+      cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+      for (let k = 0; k < copiesOf(p); k++) canvases.push(cv);
+    }
+    busy(false);
+    await printCanvases(canvases);
+    c.printedAt = new Date().toISOString();
+    await db.putClient(c);
+    syncClientFile(c);
+  } catch (e) { console.error(e); busy(false); toast(`Impression impossible : ${e.message || e}`, 5000); }
+}
