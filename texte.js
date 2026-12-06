@@ -114,7 +114,7 @@ function txtDraw(ctx, W, H) {
 // photo finale en grand : fond vert puis texte (pour l'enregistrement et l'impression)
 async function finalCanvas(photo, maxSide = 4500) {
   const src = await bgPhotoCanvas(photo, maxSide);
-  const out = bgActive() ? await bgComposite(src, src.width, src.height) : src;
+  const out = bgActiveFor(photo) ? await bgComposite(src, src.width, src.height, bgFor(photo)) : src;
   if (txtActive()) { await txtLoadFonts(); txtDraw(out.getContext('2d'), out.width, out.height); }
   return out;
 }
@@ -187,7 +187,7 @@ function bindText() {
 
 // vignette de la photo finale (fond vert + texte), mise en cache tant que rien ne change
 async function finalThumbUrl(p) {
-  const base = (bgActive() ? await bgThumbFor(p) : '') || p.thumb;
+  const base = (bgActiveFor(p) ? await bgThumbFor(p) : '') || p.thumb;
   if (!base || !txtActive()) return base || '';
   const key = `${base}|${txtKey()}`;
   if (p.finalThumb && p.finalThumb.key === key) return p.finalThumb.url;

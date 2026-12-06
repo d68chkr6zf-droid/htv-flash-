@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.11.9';
+const APP_VERSION = '1.12.0';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -487,7 +487,7 @@ async function pumpThumbs() {
     makeThumb(photo, 360).then((url) => {
       photo.thumb = url;
       $$(`img[data-pid="${photo.id}"]`).forEach((el) => { el.src = url; });
-      if (bgActive() && current === 'wizard' && wiz.step === 2) {
+      if (bgActiveFor(photo) && current === 'wizard' && wiz.step === 2) {
         bgThumbFor(photo).then((u) => { $$(`#form-grid img[data-pid="${photo.id}"]`).forEach((el) => { el.src = u; }); }).catch(() => {});
       }
     }).catch(() => { photo.thumbFailed = true; img.replaceWith(Object.assign(document.createElement('span'), { className: 'ph-raw', textContent: ext(photo.name).toUpperCase() })); })
@@ -592,7 +592,8 @@ function photoTile(photo, { selectable = false, list = [] } = {}) {
     b.appendChild(img);
     if (photo.thumb) img.src = photo.thumb; else if (io) io.observe(img); else requestThumb(photo, img);
   }
-  b.insertAdjacentHTML('beforeend', `<span class="ph-name">${esc(photo.name)}${photo.raw ? ' + RAW' : ''}</span>${photo.rawOnly ? '<span class="ph-badge">RAW</span>' : ''}${selectable ? '<span class="ph-check">✓</span><span class="ph-eye" role="button" aria-label="Voir en grand">👁️</span>' : ''}`);
+  b.insertAdjacentHTML('beforeend', `<span class="ph-name">${esc(photo.name)}${photo.raw ? ' + RAW' : ''}</span>${photo.rawOnly ? '<span class="ph-badge">RAW</span>' : ''}${selectable ? '<span class="ph-check">✓</span><span class="ph-eye" role="button" aria-label="Voir en grand">👁️</span><span class="ph-own" title="Fond personnalisé">🎨</span>' : ''}`);
+  if (photo.bg) b.classList.add('own-bg');
   // l'œil : voir la photo en grand (avec le fond et le texte) sans la choisir
   const eye = b.querySelector('.ph-eye');
   if (eye) eye.addEventListener('click', (e) => { e.stopPropagation(); openViewer(list, photo, selectable); });
@@ -668,7 +669,7 @@ function showViewer() {
     }).catch(() => { if (token === viewer.token) toast('Aperçu indisponible pour ce fichier RAW'); });
   }
   // photo finale : fond vert et texte appliqués
-  if (typeof bgActive === 'function' && (bgActive() || (typeof txtActive === 'function' && txtActive()))) {
+  if (typeof bgActiveFor === 'function' && (bgActiveFor(p) || (typeof txtActive === 'function' && txtActive()))) {
     const token = (viewer.token = (viewer.token || 0) + 1);
     finalCanvas(p, 2000).then((c) => new Promise((r) => c.toBlob(r, 'image/jpeg', 0.9))).then((blob) => {
       if (token !== viewer.token || !blob) return;
@@ -679,6 +680,7 @@ function showViewer() {
     }).catch((e) => console.warn('aperçu final', e));
   }
   $('#viewer-name').textContent = `${viewer.idx + 1} / ${viewer.list.length} · ${p.name}`;
+  if (typeof renderViewerBg === 'function') renderViewerBg(p);
   const tg = $('#viewer-toggle');
   tg.hidden = !viewer.selectable;
   tg.textContent = p.selected ? '✓ Choisie (toucher pour enlever)' : 'Choisir cette photo';
@@ -831,8 +833,8 @@ async function copyPhotosTo(dir, photos, label, withBg = false) {
     names.push(await copyFile(todo, p.file));
     done++;
     if (p.raw) { busy(true, `${label} ${done + 1} / ${total}`, done / total); await copyFile(todo, p.raw); done++; }
-    if (withBg) { // version avec le fond choisi, à côté de l'original
-      busy(true, `${bgActive() ? 'Pose du fond' : 'Pose du texte'} sur la photo ${names.length} / ${photos.length}`, done / total);
+    if (withBg && (bgActiveFor(p) || txtActive())) { // version avec le fond choisi, à côté de l'original
+      busy(true, `${bgActiveFor(p) ? 'Pose du fond' : 'Pose du texte'} sur la photo ${names.length} / ${photos.length}`, done / total);
       try { await copyFile(todo, await bgRenderFile(p)); } catch (e) { console.warn('fond', e); toast(`Fond non appliqué sur ${p.name}`, 3500); }
       done++;
     }
@@ -850,7 +852,7 @@ async function smallThumbData(src, w = 180) {
 async function thumbDataFor(photo) {
   if (!photo) return '';
   // photo finale (fond + texte) si un fond ou un texte est choisi
-  if (bgActive() || txtActive()) { try { const u = await finalThumbUrl(photo); if (u) return await smallThumbData(u); } catch (e) { console.warn(e); } }
+  if (bgActiveFor(photo) || txtActive()) { try { const u = await finalThumbUrl(photo); if (u) return await smallThumbData(u); } catch (e) { console.warn(e); } }
   try {
     const url = await makeThumb(photo, 180);
     const blob = await (await fetch(url)).blob();
@@ -974,6 +976,7 @@ function newSession({ keepPhotos = false } = {}) {
   wiz.printQty = {};
   txtReset();
   bgState.wall = ''; bgState.floor = ''; bgState.scene = '';
+  session.photos.forEach((p) => { delete p.bg; });
   wiz.pendingSave = false;
   payState.clientId = '';
   payState.formula = null;
@@ -1043,7 +1046,7 @@ async function saveClient(rootArg) {
   busy(true, 'Création du dossier…', 0);
   try {
     const dir = await uniqueDir(root, base);
-    const names = await copyPhotosTo(dir, sel, 'Copie de la photo', bgActive() || txtActive());
+    const names = await copyPhotosTo(dir, sel, 'Copie de la photo', sel.some(bgActiveFor) || txtActive());
     const c = {
       id: `c${Date.now()}`,
       ...d,
@@ -1720,6 +1723,7 @@ function bind() {
   $('#btn-sel-none').addEventListener('click', () => { session.photos.forEach((p) => { p.selected = false; }); renderSelection(); });
 
   bindText();
+  bindViewerBg();
   // Étape 5
   $$('[data-consent]').forEach((b) => b.addEventListener('click', () => { wiz.consent = b.dataset.consent; renderConsent(); updateWizNav(); setTimeout(wizNext, 350); }));
 
@@ -1799,7 +1803,7 @@ function bind() {
     if (!root) return;
     try {
       const dir = await root.getDirectoryHandle(c.folder, { create: true });
-      const names = await copyPhotosTo(dir, sel, 'Copie de la photo', bgActive() || txtActive());
+      const names = await copyPhotosTo(dir, sel, 'Copie de la photo', sel.some(bgActiveFor) || txtActive());
       c.photos.push(...names);
       await writeClientFiles(c, dir);
       await db.putClient(c);

@@ -16,6 +16,10 @@ const bgSeam = () => Math.min(100, Math.max(0, Number(settings.bgSeam ?? 52))); 
 const bgTol = () => Number(settings.bgTol ?? 50); // force du détourage (0 à 100)
 const bgActive = () => Boolean(bgState.wall || bgState.floor || bgState.scene);
 const bgKey = () => `${bgState.scene}|${bgState.wall}|${bgState.floor}|${bgSeam()}|${bgTol()}`;
+// fond d'une photo : le sien (choisi dans la vue en grand) ou, à défaut, celui de toute la séance
+const bgFor = (p) => (p && p.bg) || { wall: bgState.wall, floor: bgState.floor, scene: bgState.scene, seam: bgSeam() };
+const bgActiveFor = (p) => { const s = bgFor(p); return Boolean(s.wall || s.floor || s.scene); };
+const bgKeyFor = (p) => { const s = bgFor(p); return `${s.scene}|${s.wall}|${s.floor}|${s.seam}|${bgTol()}`; };
 const BG_SUB = { wall: 'murs', floor: 'sols', scene: 'decors' };
 const BG_LABEL = { wall: 'mur(s)', floor: 'sol(s)', scene: 'décor(s) complet(s)' };
 
@@ -166,9 +170,9 @@ async function bgPreviewUrl(id) {
 }
 
 /* ---------- Incrustation ---------- */
-function bgDrawScene(ctx, W, H, wall, floor) {
+function bgDrawScene(ctx, W, H, wall, floor, seam = bgSeam()) {
   // un seul fond choisi : il remplace tout le vert ; les deux : la jonction les partage
-  const pct = wall && floor ? bgSeam() : wall ? 100 : 0;
+  const pct = wall && floor ? seam : wall ? 100 : 0;
   const seamY = Math.round((H * pct) / 100);
   if (wall && seamY > 0) { // mur : couvre la zone au-dessus de la jonction, calé en bas
     // l'image garde toute sa largeur (rien n'est coupé sur les côtés) et une taille fixe :
@@ -225,8 +229,8 @@ function bgKeyPixels(photo, scene, W, H, seamY, hasWall, hasFloor) {
   }
 }
 // dessine la photo (canvas, image…) avec les fonds choisis ; renvoie un canvas
-async function bgComposite(src, W, H) {
-  const [wall, floor, scene] = await Promise.all([bgImage(bgState.wall), bgImage(bgState.floor), bgImage(bgState.scene)]);
+async function bgComposite(src, W, H, st = bgFor(null)) {
+  const [wall, floor, scene] = await Promise.all([bgImage(st.wall), bgImage(st.floor), bgImage(st.scene)]);
   const c = Object.assign(document.createElement('canvas'), { width: W, height: H });
   const ctx = c.getContext('2d', { willReadFrequently: true });
   ctx.drawImage(src, 0, 0, W, H);
@@ -244,7 +248,7 @@ async function bgComposite(src, W, H) {
   if (!wall && !floor) return c;
   const sc = Object.assign(document.createElement('canvas'), { width: W, height: H });
   const sctx = sc.getContext('2d');
-  const seamY = bgDrawScene(sctx, W, H, wall, floor);
+  const seamY = bgDrawScene(sctx, W, H, wall, floor, st.seam);
   const pd = ctx.getImageData(0, 0, W, H);
   bgKeyPixels(pd, sctx.getImageData(0, 0, W, H), W, H, seamY, Boolean(wall), Boolean(floor));
   ctx.putImageData(pd, 0, 0);
@@ -272,14 +276,14 @@ async function bgPhotoCanvas(photo, maxSide = 4500) {
 async function bgRenderFile(photo) {
   const out = await finalCanvas(photo); // fond vert puis texte (texte.js)
   const blob = await new Promise((r) => out.toBlob(r, 'image/jpeg', 0.92));
-  return new File([blob], `${stem(photo.name)}_${bgActive() ? 'fond' : 'texte'}.jpg`, { type: 'image/jpeg' });
+  return new File([blob], `${stem(photo.name)}_${bgActiveFor(photo) ? 'fond' : 'texte'}.jpg`, { type: 'image/jpeg' });
 }
 
 /* ---------- Aperçu sur les vignettes de l'étape 2 ---------- */
 const bgThumbJobs = new Map();
 async function bgThumbFor(photo) {
-  if (!bgActive() || !photo.thumb) return photo.thumb || '';
-  const key = bgKey();
+  if (!bgActiveFor(photo) || !photo.thumb) return photo.thumb || '';
+  const key = bgKeyFor(photo);
   if (photo.bgThumb && photo.bgThumb.key === key) return photo.bgThumb.url;
   const job = `${photo.id}|${key}`;
   if (bgThumbJobs.has(job)) return bgThumbJobs.get(job);
@@ -287,7 +291,7 @@ async function bgThumbFor(photo) {
     const img = new Image();
     img.src = photo.thumb;
     await img.decode();
-    const c = await bgComposite(img, img.naturalWidth, img.naturalHeight);
+    const c = await bgComposite(img, img.naturalWidth, img.naturalHeight, bgFor(photo));
     const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.82));
     if (photo.bgThumb) URL.revokeObjectURL(photo.bgThumb.url);
     photo.bgThumb = { key, url: URL.createObjectURL(blob) };
@@ -507,4 +511,41 @@ function bindBgSettings() {
     it.querySelector('.bg-check').textContent = on ? '✓' : '';
   });
   $('#set-bg-tol').addEventListener('change', (e) => { settings.bgTol = Number(e.target.value); saveSettings(); });
+}
+
+/* ---------- Vue en grand (étape 2) : un fond différent pour cette photo ---------- */
+function renderViewerBg(p) {
+  const box = $('#viewer-bg');
+  const show = viewer.selectable && current === 'wizard' && wiz.step === 2 && $('#bg-walls') && $('#bg-walls').children.length > 1;
+  box.hidden = !show;
+  $('#viewer').classList.toggle('with-bg', Boolean(show));
+  if (!show) return;
+  const st = bgFor(p);
+  const copy = (sel, kind) => $$(`${sel} .bg-opt`).map((o) => {
+    const id = o.dataset.bgId || '';
+    const img = o.querySelector('img');
+    return `<button type="button" class="vbg-opt${st[kind] === id ? ' on' : ''}" data-vbg-kind="${kind}" data-vbg-id="${esc(id)}">${img ? `<img src="${img.src}" alt="">` : 'Vert'}</button>`;
+  }).join('');
+  $('#vbg-walls').innerHTML = copy('#bg-walls', 'wall');
+  $('#vbg-floors').innerHTML = copy('#bg-floors', 'floor');
+  $('#vbg-same').hidden = !p.bg;
+}
+function bindViewerBg() {
+  $('#viewer-bg').addEventListener('click', (e) => {
+    const p = viewer.list[viewer.idx];
+    if (!p) return;
+    if (e.target.closest('#vbg-same')) delete p.bg;
+    else {
+      const o = e.target.closest('[data-vbg-kind]');
+      if (!o) return;
+      const st = { ...bgFor(p), scene: '' };
+      st[o.dataset.vbgKind] = o.dataset.vbgId;
+      const pf = o.dataset.vbgKind === 'wall' && o.dataset.vbgId && bgPairs()[o.dataset.vbgId];
+      if (pf && $(`#bg-floors [data-bg-id="${CSS.escape(pf)}"]`)) st.floor = pf;
+      p.bg = st;
+    }
+    showViewer(); // image en grand et choix mis à jour
+    bgThumbFor(p).then((u) => { $$(`#form-grid img[data-pid="${p.id}"]`).forEach((el) => { el.src = u; }); }).catch(() => {});
+    $$(`#form-grid .ph[data-pid="${p.id}"]`).forEach((t) => t.classList.toggle('own-bg', Boolean(p.bg)));
+  });
 }
