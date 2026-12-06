@@ -625,6 +625,14 @@ summary { min-height: 48px; display: flex; align-items: center; font-weight: 600
 .seg button + button { border-left: 1px solid rgba(255,255,255,.15); }
 .seg button.on { background: var(--accent); color: #111; font-weight: 700; }
 .txt-preview { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; max-height: 62vh; overflow: auto; }
+.txt-prev-item { position: relative; cursor: pointer; border-radius: 14px; border: 3px solid transparent; }
+.txt-prev-item.on { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(212,175,55,.25); }
+.txt-prev-num { position: absolute; left: 8px; top: 8px; min-width: 28px; height: 28px; border-radius: 14px; background: rgba(0,0,0,.6); color: #fff; font-weight: 700; display: grid; place-items: center; font-size: .9rem; }
+.txt-own { display: none; position: absolute; right: 8px; top: 8px; width: 32px; height: 32px; border-radius: 50%; background: rgba(0,0,0,.6); place-items: center; }
+.txt-prev-item.own .txt-own { display: grid; }
+.txt-target { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; margin-bottom: 12px; border-radius: 12px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); }
+.txt-target.one { border-color: var(--accent); background: rgba(212,175,55,.14); }
+.txt-target-btns { display: flex; gap: 6px; flex-wrap: wrap; }
 .txt-prev { width: 100%; height: auto; border-radius: 12px; display: block; background: rgba(255,255,255,.05); aspect-ratio: 3 / 2; object-fit: contain; }
 .txt-prev-card { position: sticky; top: 12px; }
 

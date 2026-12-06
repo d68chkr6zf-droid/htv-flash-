@@ -42,10 +42,17 @@ const TXT_COLORS = [
 ];
 const TXT_SIZES = { S: 0.06, M: 0.085, L: 0.12 };
 const txtState = { text: '', font: '', color: 'blanc', pos: 'bas', size: 'M' };
-const txtActive = () => Boolean(txtState.text.trim());
-const txtFont = () => TXT_FONTS.find((f) => f.id === (txtState.font || TXT_THEME_FONT[currentThemeId()])) || TXT_FONTS[0];
-const txtKey = () => `${txtState.text}|${txtFont().id}|${txtState.color}|${txtState.pos}|${txtState.size}`;
-function txtReset() { Object.assign(txtState, { text: '', font: '', color: 'blanc', pos: 'bas', size: 'M' }); }
+const txtActive = (s = txtState) => Boolean(s.text.trim());
+const txtFont = (s = txtState) => TXT_FONTS.find((f) => f.id === (s.font || TXT_THEME_FONT[currentThemeId()])) || TXT_FONTS[0];
+const txtKey = (s = txtState) => `${s.text}|${txtFont(s).id}|${s.color}|${s.pos}|${s.size}`;
+// texte d'une photo : le sien (choisi en touchant la photo à l'étape 3) ou celui de toutes les photos
+const txtFor = (p) => (p && p.txt) || txtState;
+const txtActiveFor = (p) => txtActive(txtFor(p));
+let txtEdit = null; // id de la photo dont on modifie le texte (null = toutes les photos)
+const txtEditPhoto = () => (txtEdit && session.photos.find((p) => p.id === txtEdit)) || null;
+const txtCur = () => txtFor(txtEditPhoto()); // réglages affichés dans les outils
+const txtW = () => { const p = txtEditPhoto(); if (!p) return txtState; if (!p.txt) p.txt = { ...txtState }; return p.txt; }; // réglages à modifier
+function txtReset() { Object.assign(txtState, { text: '', font: '', color: 'blanc', pos: 'bas', size: 'M' }); txtEdit = null; session.photos.forEach((p) => { delete p.txt; }); }
 
 let txtFontsReady = null;
 function txtLoadFonts() {
@@ -74,13 +81,13 @@ function txtLines(ctx, text, maxW) {
   return out;
 }
 // dessine le texte sur un canvas de taille W × H (même rendu quelle que soit la résolution)
-function txtDraw(ctx, W, H) {
-  if (!txtActive()) return;
-  const f = txtFont();
-  const col = TXT_COLORS.find((c) => c.id === txtState.color) || TXT_COLORS[0];
+function txtDraw(ctx, W, H, s = txtState) {
+  if (!txtActive(s)) return;
+  const f = txtFont(s);
+  const col = TXT_COLORS.find((c) => c.id === s.color) || TXT_COLORS[0];
   const base = Math.min(W, H * 1.5);
-  let size = base * (TXT_SIZES[txtState.size] || TXT_SIZES.M);
-  const text = txtState.text.trim().replace(/\{an\}/g, new Date().getFullYear());
+  let size = base * (TXT_SIZES[s.size] || TXT_SIZES.M);
+  const text = s.text.trim().replace(/\{an\}/g, new Date().getFullYear());
   ctx.save();
   let lines;
   for (let i = 0; i < 6; i++) { // réduit la taille si le texte ne tient pas en 3 lignes
@@ -92,7 +99,7 @@ function txtDraw(ctx, W, H) {
   const lh = size * 1.18;
   const block = lh * lines.length;
   const margin = H * 0.06;
-  let y = txtState.pos === 'haut' ? margin : txtState.pos === 'milieu' ? (H - block) / 2 : H - margin - block;
+  let y = s.pos === 'haut' ? margin : s.pos === 'milieu' ? (H - block) / 2 : H - margin - block;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   ctx.lineJoin = 'round';
@@ -115,33 +122,46 @@ function txtDraw(ctx, W, H) {
 async function finalCanvas(photo, maxSide = 4500) {
   const src = await bgPhotoCanvas(photo, maxSide);
   const out = bgActiveFor(photo) ? await bgComposite(src, src.width, src.height, bgFor(photo)) : src;
-  if (txtActive()) { await txtLoadFonts(); txtDraw(out.getContext('2d'), out.width, out.height); }
+  if (txtActiveFor(photo)) { await txtLoadFonts(); txtDraw(out.getContext('2d'), out.width, out.height, txtFor(photo)); }
   return out;
 }
 
 /* ---------- Étape 3 ---------- */
 function renderTextStep() {
   txtLoadFonts().then(() => { renderTextFonts(); txtPreview(); });
+  if (txtEdit && !session.photos.some((p) => p.id === txtEdit && p.selected)) txtEdit = null;
   const theme = currentThemeId();
   const th = THEMES.find((t) => t.id === theme);
   $('#txt-theme').textContent = th ? `${th.emoji} ${th.name}` : '';
-  const ta = $('#txt-input');
-  if (ta.value !== txtState.text) ta.value = txtState.text;
   const year = new Date().getFullYear();
   $('#txt-suggest').innerHTML = (TXT_SUGGEST[theme] || ['HTV Flash · {date}'])
     .map((s) => s.replace('{an1}', year + (new Date().getMonth() === 11 ? 1 : 0)).replace('{an}', year).replace('{date}', new Date().toLocaleDateString('fr-FR')))
     .map((s) => `<button type="button" class="chip" data-txt-sug="${esc(s)}">${esc(s)}</button>`).join('');
-  renderTextFonts();
-  $('#txt-colors').innerHTML = TXT_COLORS.map((c) => `<button type="button" class="txt-color${txtState.color === c.id ? ' on' : ''}" data-txt-color="${c.id}" style="background:${c.c}" aria-label="${c.id}"></button>`).join('');
-  $$('[data-txt-pos]').forEach((b) => b.classList.toggle('on', b.dataset.txtPos === txtState.pos));
-  $$('[data-txt-size]').forEach((b) => b.classList.toggle('on', b.dataset.txtSize === txtState.size));
+  renderTextTools();
   txtPreview();
 }
+// outils (texte, police, couleur…) : montrent les réglages de la photo en cours ou de toutes les photos
+function renderTextTools() {
+  const s = txtCur();
+  const ep = txtEditPhoto();
+  const sel = session.photos.filter((p) => p.selected);
+  $('#txt-target').innerHTML = ep
+    ? `<span>✏️ Texte de la <b>photo ${sel.indexOf(ep) + 1}</b> seulement</span><span class="txt-target-btns">${ep.txt ? '<button type="button" class="chip" id="txt-same">↺ Comme les autres</button>' : ''}<button type="button" class="chip" id="txt-all">Toutes les photos</button></span>`
+    : `<span>📝 Texte de <b>toutes les photos</b></span>${sel.length > 1 ? '<span class="muted small">Touchez une photo de l\'aperçu pour lui mettre un texte différent</span>' : ''}`;
+  $('#txt-target').classList.toggle('one', Boolean(ep));
+  const ta = $('#txt-input');
+  if (ta.value !== s.text) ta.value = s.text;
+  renderTextFonts();
+  $('#txt-colors').innerHTML = TXT_COLORS.map((c) => `<button type="button" class="txt-color${s.color === c.id ? ' on' : ''}" data-txt-color="${c.id}" style="background:${c.c}" aria-label="${c.id}"></button>`).join('');
+  $$('[data-txt-pos]').forEach((b) => b.classList.toggle('on', b.dataset.txtPos === s.pos));
+  $$('[data-txt-size]').forEach((b) => b.classList.toggle('on', b.dataset.txtSize === s.size));
+}
 function renderTextFonts() {
+  const s = txtCur();
   const themeFont = TXT_THEME_FONT[currentThemeId()];
   const list = [...TXT_FONTS].sort((a, b) => (b.id === themeFont) - (a.id === themeFont));
-  const cur = txtFont().id;
-  $('#txt-fonts').innerHTML = list.map((f) => `<button type="button" class="txt-font${cur === f.id ? ' on' : ''}" data-txt-font="${f.id}" style="font-family:'${f.name}';font-weight:${f.weight}">${esc(txtState.text.trim().slice(0, 14) || f.label)}${f.id === themeFont ? '<small>⭐ thème</small>' : ''}</button>`).join('');
+  const cur = txtFont(s).id;
+  $('#txt-fonts').innerHTML = list.map((f) => `<button type="button" class="txt-font${cur === f.id ? ' on' : ''}" data-txt-font="${f.id}" style="font-family:'${f.name}';font-weight:${f.weight}">${esc(s.text.trim().slice(0, 14) || f.label)}${f.id === themeFont ? '<small>⭐ thème</small>' : ''}</button>`).join('');
 }
 let txtPrevTimer = null;
 let txtPrevRun = 0;
@@ -151,7 +171,12 @@ function txtPreview() {
     const run = ++txtPrevRun;
     const sel = session.photos.filter((p) => p.selected);
     const grid = $('#txt-preview');
-    if (grid.children.length !== sel.length) grid.innerHTML = sel.map(() => '<canvas class="txt-prev"></canvas>').join('');
+    if (grid.children.length !== sel.length) grid.innerHTML = sel.map((p, i) => `<div class="txt-prev-item" data-txt-pid="${p.id}"><canvas class="txt-prev"></canvas><span class="txt-prev-num">${i + 1}</span><span class="txt-own">✏️</span></div>`).join('');
+    $$('.txt-prev-item', grid).forEach((el, i) => {
+      el.dataset.txtPid = sel[i].id;
+      el.classList.toggle('on', sel[i].id === txtEdit);
+      el.classList.toggle('own', Boolean(sel[i].txt));
+    });
     await txtLoadFonts();
     const canvases = $$('canvas', grid);
     for (let i = 0; i < sel.length; i++) {
@@ -165,31 +190,48 @@ function txtPreview() {
       c.width = img.naturalWidth; c.height = img.naturalHeight;
       const ctx = c.getContext('2d');
       ctx.drawImage(img, 0, 0);
-      txtDraw(ctx, c.width, c.height);
+      txtDraw(ctx, c.width, c.height, txtFor(p));
     }
   }, 120);
 }
 function bindText() {
-  $('#txt-input').addEventListener('input', (e) => { txtState.text = e.target.value.slice(0, 80); renderTextFonts(); txtPreview(); });
-  $('#txt-clear').addEventListener('click', () => { txtState.text = ''; $('#txt-input').value = ''; renderTextFonts(); txtPreview(); });
+  const changed = () => { renderTextFonts(); txtPreview(); if (txtEdit && !$('#txt-same')) renderTextTools(); };
+  $('#txt-input').addEventListener('input', (e) => { txtW().text = e.target.value.slice(0, 80); changed(); });
+  $('#txt-clear').addEventListener('click', () => { txtW().text = ''; $('#txt-input').value = ''; changed(); });
   $('#txt-suggest').addEventListener('click', (e) => {
     const b = e.target.closest('[data-txt-sug]'); if (!b) return;
-    txtState.text = b.dataset.txtSug; $('#txt-input').value = txtState.text; renderTextFonts(); txtPreview();
+    txtW().text = b.dataset.txtSug; $('#txt-input').value = b.dataset.txtSug; changed();
   });
-  $('#txt-fonts').addEventListener('click', (e) => { const b = e.target.closest('[data-txt-font]'); if (!b) return; txtState.font = b.dataset.txtFont; renderTextFonts(); txtPreview(); });
+  $('#txt-fonts').addEventListener('click', (e) => { const b = e.target.closest('[data-txt-font]'); if (!b) return; txtW().font = b.dataset.txtFont; changed(); });
   $('#txt-colors').addEventListener('click', (e) => {
     const b = e.target.closest('[data-txt-color]'); if (!b) return;
-    txtState.color = b.dataset.txtColor; $$('[data-txt-color]').forEach((x) => x.classList.toggle('on', x === b)); txtPreview();
+    txtW().color = b.dataset.txtColor; $$('[data-txt-color]').forEach((x) => x.classList.toggle('on', x === b)); changed();
   });
-  $$('[data-txt-pos]').forEach((b) => b.addEventListener('click', () => { txtState.pos = b.dataset.txtPos; $$('[data-txt-pos]').forEach((x) => x.classList.toggle('on', x === b)); txtPreview(); }));
-  $$('[data-txt-size]').forEach((b) => b.addEventListener('click', () => { txtState.size = b.dataset.txtSize; $$('[data-txt-size]').forEach((x) => x.classList.toggle('on', x === b)); txtPreview(); }));
+  $$('[data-txt-pos]').forEach((b) => b.addEventListener('click', () => { txtW().pos = b.dataset.txtPos; $$('[data-txt-pos]').forEach((x) => x.classList.toggle('on', x === b)); changed(); }));
+  $$('[data-txt-size]').forEach((b) => b.addEventListener('click', () => { txtW().size = b.dataset.txtSize; $$('[data-txt-size]').forEach((x) => x.classList.toggle('on', x === b)); changed(); }));
+  // toucher une photo de l'aperçu : on modifie son texte à elle ; la retoucher : retour à toutes les photos
+  $('#txt-preview').addEventListener('click', (e) => {
+    const it = e.target.closest('[data-txt-pid]'); if (!it) return;
+    txtEdit = txtEdit === it.dataset.txtPid ? null : it.dataset.txtPid;
+    renderTextTools(); txtPreview();
+  });
+  $('#txt-target').addEventListener('click', (e) => {
+    if (e.target.closest('#txt-all')) txtEdit = null;
+    else if (e.target.closest('#txt-same')) { const p = txtEditPhoto(); if (p) delete p.txt; }
+    else return;
+    renderTextTools(); txtPreview();
+  });
+}
+// résumé des textes personnalisés (récap, fiche client)
+function txtCustomList(photos) {
+  return photos.filter((p) => p.txt).map((p) => ({ photo: p.name, text: p.txt.text.trim(), font: txtFont(p.txt).name, color: p.txt.color, pos: p.txt.pos, size: p.txt.size }));
 }
 
 // vignette de la photo finale (fond vert + texte), mise en cache tant que rien ne change
 async function finalThumbUrl(p) {
   const base = (bgActiveFor(p) ? await bgThumbFor(p) : '') || p.thumb;
-  if (!base || !txtActive()) return base || '';
-  const key = `${base}|${txtKey()}`;
+  if (!base || !txtActiveFor(p)) return base || '';
+  const key = `${base}|${txtKey(txtFor(p))}`;
   if (p.finalThumb && p.finalThumb.key === key) return p.finalThumb.url;
   await txtLoadFonts();
   const img = await new Promise((r) => { const im = new Image(); im.onload = () => r(im); im.onerror = () => r(null); im.src = base; });
@@ -197,7 +239,7 @@ async function finalThumbUrl(p) {
   const c = Object.assign(document.createElement('canvas'), { width: img.naturalWidth, height: img.naturalHeight });
   const ctx = c.getContext('2d');
   ctx.drawImage(img, 0, 0);
-  txtDraw(ctx, c.width, c.height);
+  txtDraw(ctx, c.width, c.height, txtFor(p));
   const url = c.toDataURL('image/jpeg', 0.85);
   p.finalThumb = { key, url };
   return url;

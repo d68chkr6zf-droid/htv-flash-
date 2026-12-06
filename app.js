@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.12.0';
+const APP_VERSION = '1.13.0';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -669,7 +669,7 @@ function showViewer() {
     }).catch(() => { if (token === viewer.token) toast('Aperçu indisponible pour ce fichier RAW'); });
   }
   // photo finale : fond vert et texte appliqués
-  if (typeof bgActiveFor === 'function' && (bgActiveFor(p) || (typeof txtActive === 'function' && txtActive()))) {
+  if (typeof bgActiveFor === 'function' && (bgActiveFor(p) || (typeof txtActiveFor === 'function' && txtActiveFor(p)))) {
     const token = (viewer.token = (viewer.token || 0) + 1);
     finalCanvas(p, 2000).then((c) => new Promise((r) => c.toBlob(r, 'image/jpeg', 0.9))).then((blob) => {
       if (token !== viewer.token || !blob) return;
@@ -793,6 +793,7 @@ function ficheText(c) {
     `Portable        : ${c.tel}`,
     `Photos choisies : ${c.photos.length}`,
     c.texte ? `Texte           : « ${c.texte.text.replace(/\n/g, ' ')} » (police ${c.texte.font}, ${c.texte.color}, en ${c.texte.pos})` : '',
+    ...(c.texteParPhoto || []).map((t) => `Texte ${t.photo} : ${t.text ? `« ${t.text.replace(/\n/g, ' ')} » (police ${t.font}, ${t.color}, en ${t.pos})` : 'sans texte'}`),
     `Envoi           : ${c.printCount ? `e-mail + ${c.printCount} tirage(s) papier (${euro(c.printAmount)}) : ${(c.printNames || []).map((n) => `${n}${(c.printQty || {})[n] > 1 ? ` ×${c.printQty[n]}` : ''}`).join(', ')}${c.printedAt ? ' · imprimé' : ''}` : 'e-mail seulement'}`,
     `Droit à l'image : ${c.consent ? 'ACCEPTÉ' : 'REFUSÉ'}`,
     c.consent ? `Texte accepté   : ${settings.consentText.replace(/\n/g, ' ')}` : '',
@@ -833,7 +834,7 @@ async function copyPhotosTo(dir, photos, label, withBg = false) {
     names.push(await copyFile(todo, p.file));
     done++;
     if (p.raw) { busy(true, `${label} ${done + 1} / ${total}`, done / total); await copyFile(todo, p.raw); done++; }
-    if (withBg && (bgActiveFor(p) || txtActive())) { // version avec le fond choisi, à côté de l'original
+    if (withBg && (bgActiveFor(p) || txtActiveFor(p))) { // version avec le fond choisi, à côté de l'original
       busy(true, `${bgActiveFor(p) ? 'Pose du fond' : 'Pose du texte'} sur la photo ${names.length} / ${photos.length}`, done / total);
       try { await copyFile(todo, await bgRenderFile(p)); } catch (e) { console.warn('fond', e); toast(`Fond non appliqué sur ${p.name}`, 3500); }
       done++;
@@ -852,7 +853,7 @@ async function smallThumbData(src, w = 180) {
 async function thumbDataFor(photo) {
   if (!photo) return '';
   // photo finale (fond + texte) si un fond ou un texte est choisi
-  if (bgActiveFor(photo) || txtActive()) { try { const u = await finalThumbUrl(photo); if (u) return await smallThumbData(u); } catch (e) { console.warn(e); } }
+  if (bgActiveFor(photo) || txtActiveFor(photo)) { try { const u = await finalThumbUrl(photo); if (u) return await smallThumbData(u); } catch (e) { console.warn(e); } }
   try {
     const url = await makeThumb(photo, 180);
     const blob = await (await fetch(url)).blob();
@@ -1024,7 +1025,7 @@ function renderRecap() {
     <dt>Portable</dt><dd>${esc(d.tel)}</dd>
     <dt>Droit à l'image</dt><dd>${wiz.consent === 'yes' ? '👍 Accepté' : '🙅 Refusé'}</dd>
     <dt>Photos</dt><dd>${sel.length} photo(s)${sel.some((p) => p.raw) ? ' (+ fichiers RAW)' : ''}</dd>
-    <dt>Texte</dt><dd>${txtActive() ? `« ${esc(txtState.text.trim())} » <span style="font-family:'${txtFont().name}';font-weight:${txtFont().weight}">${esc(txtFont().label)}</span>` : 'Sans texte'}</dd>
+    <dt>Texte</dt><dd>${txtActive() ? `« ${esc(txtState.text.trim())} » <span style="font-family:'${txtFont().name}';font-weight:${txtFont().weight}">${esc(txtFont().label)}</span>` : 'Sans texte'}${sel.some((p) => p.txt) ? `<br><span class="muted small">✏️ texte personnalisé sur ${sel.filter((p) => p.txt).length} photo(s)</span>` : ''}</dd>
     ${printOn() ? `<dt>Envoi</dt><dd>${wiz.print === 'paper' ? `📧 E-mail + 🖨️ ${printCountNow()} tirage(s) papier : +${euro(printAmountNow())}` : '📧 Par e-mail seulement'}</dd>` : ''}
     ${(() => {
       const ev = activeEvent(); const f = formulaForCount(sel.length);
@@ -1046,7 +1047,7 @@ async function saveClient(rootArg) {
   busy(true, 'Création du dossier…', 0);
   try {
     const dir = await uniqueDir(root, base);
-    const names = await copyPhotosTo(dir, sel, 'Copie de la photo', sel.some(bgActiveFor) || txtActive());
+    const names = await copyPhotosTo(dir, sel, 'Copie de la photo', sel.some((p) => bgActiveFor(p) || txtActiveFor(p)));
     const c = {
       id: `c${Date.now()}`,
       ...d,
@@ -1072,6 +1073,7 @@ async function saveClient(rootArg) {
       printAmount: printAmountNow(),
       printedAt: '',
       texte: txtActive() ? { text: txtState.text.trim(), font: txtFont().name, color: txtState.color, pos: txtState.pos, size: txtState.size } : null,
+      texteParPhoto: txtCustomList(sel),
     };
     await writeClientFiles(c, dir);
     await db.putClient(c);
@@ -1803,7 +1805,7 @@ function bind() {
     if (!root) return;
     try {
       const dir = await root.getDirectoryHandle(c.folder, { create: true });
-      const names = await copyPhotosTo(dir, sel, 'Copie de la photo', sel.some(bgActiveFor) || txtActive());
+      const names = await copyPhotosTo(dir, sel, 'Copie de la photo', sel.some((p) => bgActiveFor(p) || txtActiveFor(p)));
       c.photos.push(...names);
       await writeClientFiles(c, dir);
       await db.putClient(c);
