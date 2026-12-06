@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.16.0';
+const APP_VERSION = '1.16.1';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1039,7 +1039,7 @@ async function redoSave(print) {
       const t = txtFor(p);
       c.texteParPhoto = [...(c.texteParPhoto || []).filter((x) => x.photo !== p.name),
         { photo: p.name, text: t.text.trim(), font: txtFont(t).name, color: t.color, pos: t.pos, size: t.size }];
-      if (print && !p.rawOnly) {
+      if (print) {
         const src = out || (await bgPhotoCanvas(p, 2400));
         const s = Math.min(1, 2400 / Math.max(src.width, src.height));
         const cv = Object.assign(document.createElement('canvas'), { width: Math.round(src.width * s), height: Math.round(src.height * s) });
@@ -1616,12 +1616,14 @@ async function loadDetailPhotos(c, ask) {
   detailPhotos = shown.map((e, i) => ({ id: `d${i}`, name: e.name, file: e.file, raw: null, rawOnly: RAW_EXT.includes(ext(e.name)), thumb: null, selected: false }));
   // chaque photo (finale ou originale sur fond vert) peut changer de fond : on garde l'original à côté
   shown.forEach((e, i) => {
-    if (e.name.startsWith('✨') || !IMG_EXT.includes(ext(e.fname))) return;
+    if (e.name.startsWith('✨')) return;
     const m = /^(.*)_(fond|texte)$/i.exec(stem(e.fname));
-    const orig = m ? entries.find((o) => o.dir === e.dir && IMG_EXT.includes(ext(o.fname)) && stem(o.fname).toLowerCase() === m[1].toLowerCase()) : e;
+    // original sur fond vert : le JPEG, sinon le RAW seul (photos prises en RAW uniquement)
+    const same = (o, kinds) => o.dir === e.dir && kinds.includes(ext(o.fname)) && stem(o.fname).toLowerCase() === m[1].toLowerCase();
+    const orig = m ? entries.find((o) => same(o, IMG_EXT)) || entries.find((o) => same(o, RAW_EXT)) : e;
     if (!orig) return;
     const p = detailPhotos[i];
-    p.src = { name: orig.fname, file: orig.file };
+    p.src = { name: orig.fname, file: orig.file, rawOnly: RAW_EXT.includes(ext(orig.fname)) };
     p.dir = e.dir;
     p.finalName = m ? e.fname : null;
     p.edit = { bg: { wall: '', floor: '', scene: '', seam: bgSeam(), ...((c.fondParPhoto || {})[orig.fname] || {}) }, txt: txtFromClient(c, orig.fname), dirty: false };
@@ -1631,7 +1633,7 @@ async function loadDetailPhotos(c, ask) {
   detailPhotos.forEach((p) => frag.appendChild(photoTile(p, { list: detailPhotos })));
   grid.appendChild(frag);
   $('#cd-print').hidden = !detailPhotos.some((p) => !p.rawOnly);
-  $('#cd-redo').hidden = !detailPhotos.some((p) => p.src);
+  $('#cd-redo').hidden = !detailPhotos.some((p) => !p.name.startsWith('✨'));
 }
 
 /* ---------------------------------------------------------

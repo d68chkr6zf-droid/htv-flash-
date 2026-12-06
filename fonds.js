@@ -546,7 +546,7 @@ async function bgChoices() {
 }
 // fiche client : la photo d'origine sur fond vert, avec le fond et le texte en cours de modification
 function detailProxy(p) {
-  return { id: `${p.id}-e`, name: p.src.name, file: p.src.file, rawOnly: false, bg: p.edit.bg, txt: p.edit.txt };
+  return { id: `${p.id}-e`, name: p.src.name, file: p.src.file, rawOnly: Boolean(p.src.rawOnly), bg: p.edit.bg, txt: p.edit.txt };
 }
 const viewerInClient = (p) => Boolean(p && p.src && viewer.list === detailPhotos);
 async function renderViewerBg(p) {
