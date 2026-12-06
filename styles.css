@@ -463,7 +463,10 @@ summary { min-height: 48px; display: flex; align-items: center; font-weight: 600
 #pin { z-index: 100; }
 
 /* ---------- Effacer la carte (accueil) ---------- */
-.home-wipe { display: flex; justify-content: center; margin: 26px 0 10px; }
+.home-wipe { display: flex; justify-content: center; align-items: center; gap: 28px; margin: 26px 0 10px; flex-wrap: wrap; }
+.home-tt { background: #fff; border-radius: 16px; padding: 10px 18px; box-shadow: 0 6px 20px rgba(0,0,0,.35); display: inline-flex; }
+.home-tt[hidden] { display: none; }
+.home-tt img { height: 56px; width: auto; display: block; }
 .home-wipe .btn { min-width: 280px; border-color: color-mix(in srgb, var(--danger) 55%, transparent); }
 
 /* ---------- Page Félicitations ---------- */

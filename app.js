@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.11.5';
+const APP_VERSION = '1.11.6';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1580,6 +1580,8 @@ function exportCSV(clients) {
 }
 
 function renderHome() {
+  // Téléthon activé dans les Réglages : son logo de part et d'autre du bouton « Effacer la carte »
+  $$('.home-tt').forEach((el) => { el.hidden = settings.eventActive !== 'telethon'; });
   $('#steps-preview').innerHTML = STEPS.map((s, i) => `<span>${i + 1}. ${esc(s)}</span>`).join('');
 }
 
