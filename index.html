@@ -480,7 +480,13 @@
     <img id="viewer-img" alt="">
     <button class="icon-btn viewer-nav next" id="viewer-next" aria-label="Suivante">›</button>
     <div class="viewer-bg" id="viewer-bg" hidden>
-      <div class="vbg-head"><b id="vbg-title">Fond de cette photo</b><button type="button" class="chip" id="vbg-same">↺ Comme les autres photos</button></div>
+      <div class="vbg-head"><b id="vbg-title">Fond de cette photo</b>
+        <button type="button" class="chip" id="vbg-same">↺ Comme les autres photos</button></div>
+        <div class="vbg-move" id="vbg-move" hidden><span>🧍 Personnes</span>
+          <button type="button" data-mv="l" aria-label="À gauche">◀</button><button type="button" data-mv="u" aria-label="Plus haut">▲</button><button type="button" data-mv="d" aria-label="Plus bas">▼</button><button type="button" data-mv="r" aria-label="À droite">▶</button>
+          <button type="button" data-mv="out" aria-label="Plus petit">−</button><button type="button" data-mv="in" aria-label="Plus grand">+</button>
+          <button type="button" class="chip" data-mv="reset" id="vbg-move-reset">↺ Place d'origine</button>
+        </div>
       <div class="vbg-rows"><div><span>🧱 Mur</span><div class="vbg-opts" id="vbg-walls"></div></div><div><span>🟫 Sol</span><div class="vbg-opts" id="vbg-floors"></div></div></div>
       <div class="vbg-client" id="vbg-client" hidden><label>✏️ Texte <input type="text" id="vbg-text" maxlength="80" placeholder="Sans texte" autocomplete="off"></label><button type="button" class="btn btn-primary" id="vbg-save" disabled>💾 Enregistrer cette photo</button></div>
     </div>

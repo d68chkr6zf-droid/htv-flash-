@@ -19,7 +19,9 @@ const bgKey = () => `${bgState.scene}|${bgState.wall}|${bgState.floor}|${bgSeam(
 // fond d'une photo : le sien (choisi dans la vue en grand) ou, à défaut, celui de toute la séance
 const bgFor = (p) => (p && p.bg) || { wall: bgState.wall, floor: bgState.floor, scene: bgState.scene, seam: bgSeam() };
 const bgActiveFor = (p) => { const s = bgFor(p); return Boolean(s.wall || s.floor || s.scene); };
-const bgKeyFor = (p) => { const s = bgFor(p); return `${s.scene}|${s.wall}|${s.floor}|${s.seam}|${bgTol()}`; };
+const bgKeyFor = (p) => { const s = bgFor(p); return `${s.scene}|${s.wall}|${s.floor}|${s.seam}|${bgTol()}|${JSON.stringify(s.move || '')}`; };
+// déplacement des personnes sur le décor : { x, y } en fraction de la photo, s = échelle
+const bgMoved = (m) => Boolean(m && (m.x || m.y || (m.s && m.s !== 1)));
 const BG_SUB = { wall: 'murs', floor: 'sols', scene: 'decors' };
 const BG_LABEL = { wall: 'mur(s)', floor: 'sol(s)', scene: 'décor(s) complet(s)' };
 
@@ -202,8 +204,8 @@ function bgDrawScene(ctx, W, H, wall, floor, seam = bgSeam()) {
   }
   return seamY;
 }
-function bgKeyPixels(photo, scene, W, H, seamY, hasWall, hasFloor) {
-  const p = photo.data, s = scene.data;
+function bgKeyPixels(photo, scene, W, H, seamY, hasWall, hasFloor, alpha = false) {
+  const p = photo.data, s = scene ? scene.data : null;
   const tol = bgTol() / 100;
   const lo = 0.26 - tol * 0.2, hi = lo + 0.16;
   const y0 = hasWall ? 0 : seamY, y1 = hasFloor ? H : seamY;
@@ -219,6 +221,7 @@ function bgKeyPixels(photo, scene, W, H, seamY, hasWall, hasFloor) {
       const bright = (g - 25) / 35; // pas de détourage dans le noir (cheveux, ombres profondes)
       if (bright < 1) a *= bright < 0 ? 0 : bright;
       if (k > lo * 0.5) p[i + 1] = m + (g - m) * 0.15; // retire le reflet vert sur les bords
+      if (alpha) { if (a > 0) p[i + 3] = Math.round(255 * (1 - a)); continue; } // personnes seules (fond transparent)
       if (a > 0) {
         const ia = 1 - a;
         p[i] = p[i] * ia + s[i] * a;
@@ -250,6 +253,16 @@ async function bgComposite(src, W, H, st = bgFor(null)) {
   const sctx = sc.getContext('2d');
   const seamY = bgDrawScene(sctx, W, H, wall, floor, st.seam);
   const pd = ctx.getImageData(0, 0, W, H);
+  if (bgMoved(st.move)) { // personnes déplacées / agrandies : détourées puis posées sur le décor
+    bgKeyPixels(pd, null, W, H, seamY, Boolean(wall), Boolean(floor), true);
+    const subj = Object.assign(document.createElement('canvas'), { width: W, height: H });
+    subj.getContext('2d').putImageData(pd, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    ctx.drawImage(sc, 0, 0);
+    const s = st.move.s || 1, dw = W * s, dh = H * s;
+    ctx.drawImage(subj, (W - dw) / 2 + (st.move.x || 0) * W, H - dh + (st.move.y || 0) * H, dw, dh);
+    return c;
+  }
   bgKeyPixels(pd, sctx.getImageData(0, 0, W, H), W, H, seamY, Boolean(wall), Boolean(floor));
   ctx.putImageData(pd, 0, 0);
   return c;
@@ -516,6 +529,7 @@ function bindBgSettings() {
 
 /* ---------- Vue en grand : un fond différent pour cette photo (étape 2 et fiche client) ---------- */
 let bgChoiceCache = null;
+let bgMoveTimer = null;
 async function bgChoices() {
   const theme = currentThemeId();
   if (bgChoiceCache && bgChoiceCache.theme === theme) return bgChoiceCache;
@@ -554,6 +568,8 @@ async function renderViewerBg(p) {
   $('#vbg-floors').innerHTML = opts('floor');
   $('#vbg-title').textContent = inClient ? 'Changer le fond et le texte de cette photo' : 'Fond de cette photo';
   $('#vbg-same').hidden = inClient || !p.bg;
+  $('#vbg-move').hidden = !(st.wall || st.floor);
+  $('#vbg-move-reset').hidden = !bgMoved(st.move);
   $('#vbg-client').hidden = !inClient;
   if (inClient) {
     if ($('#vbg-text').value !== p.edit.txt.text) $('#vbg-text').value = p.edit.txt.text;
@@ -566,8 +582,33 @@ function bindViewerBg() {
     if (!p) return;
     const inClient = viewerInClient(p);
     if (e.target.closest('#vbg-save')) { if (inClient) await saveDetailEdit(p); return; }
+    const mv = e.target.closest('[data-mv]');
     if (e.target.closest('#vbg-same')) delete p.bg;
-    else {
+    else if (mv) {
+      const st = { ...(inClient ? p.edit.bg : bgFor(p)) };
+      const m = { x: 0, y: 0, s: 1, ...(st.move || {}) };
+      const k = mv.dataset.mv, step = 0.03;
+      if (k === 'l') m.x -= step; else if (k === 'r') m.x += step;
+      else if (k === 'u') m.y -= step; else if (k === 'd') m.y += step;
+      else if (k === 'in') m.s = Math.min(1.6, m.s + 0.05); else if (k === 'out') m.s = Math.max(0.5, m.s - 0.05);
+      else if (k === 'reset') { m.x = 0; m.y = 0; m.s = 1; }
+      m.x = Math.max(-0.6, Math.min(0.6, Math.round(m.x * 1000) / 1000));
+      m.y = Math.max(-0.5, Math.min(0.5, Math.round(m.y * 1000) / 1000));
+      m.s = Math.round(m.s * 100) / 100;
+      st.move = m;
+      if (inClient) { p.edit.bg = st; p.edit.dirty = true; } else p.bg = st;
+      $('#vbg-move-reset').hidden = !bgMoved(m);
+      if (inClient) $('#vbg-save').disabled = false;
+      clearTimeout(bgMoveTimer);
+      bgMoveTimer = setTimeout(() => { // plusieurs touches rapides : un seul nouveau calcul
+        showViewer();
+        if (!inClient) {
+          bgThumbFor(p).then((u) => { $$(`#form-grid img[data-pid="${p.id}"]`).forEach((el) => { el.src = u; }); }).catch(() => {});
+          $$(`#form-grid .ph[data-pid="${p.id}"]`).forEach((t) => t.classList.add('own-bg'));
+        }
+      }, 350);
+      return;
+    } else {
       const o = e.target.closest('[data-vbg-kind]');
       if (!o) return;
       const st = { ...(inClient ? p.edit.bg : bgFor(p)), scene: '' };
