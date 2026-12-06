@@ -271,7 +271,8 @@
         </div>
       </div>
       <p class="muted small" id="cd-folder"></p>
-      <div class="photo-grid" id="cd-grid"></div>
+      <p class="muted small cd-hint">Touchez une photo pour changer son fond ou son texte.</p>
+        <div class="photo-grid" id="cd-grid"></div>
       <div class="empty small" id="cd-empty" hidden></div>
       <div class="row-2 bottom-actions">
         <button class="btn btn-lg btn-ghost" id="cd-add">+ Ajouter les photos de l'import en cours</button>
@@ -479,8 +480,9 @@
     <img id="viewer-img" alt="">
     <button class="icon-btn viewer-nav next" id="viewer-next" aria-label="Suivante">›</button>
     <div class="viewer-bg" id="viewer-bg" hidden>
-      <div class="vbg-head"><b>Fond de cette photo</b><button type="button" class="chip" id="vbg-same">↺ Comme les autres photos</button></div>
+      <div class="vbg-head"><b id="vbg-title">Fond de cette photo</b><button type="button" class="chip" id="vbg-same">↺ Comme les autres photos</button></div>
       <div class="vbg-rows"><div><span>🧱 Mur</span><div class="vbg-opts" id="vbg-walls"></div></div><div><span>🟫 Sol</span><div class="vbg-opts" id="vbg-floors"></div></div></div>
+      <div class="vbg-client" id="vbg-client" hidden><label>✏️ Texte <input type="text" id="vbg-text" maxlength="80" placeholder="Sans texte" autocomplete="off"></label><button type="button" class="btn btn-primary" id="vbg-save" disabled>💾 Enregistrer cette photo</button></div>
     </div>
     <div class="viewer-bar"><span id="viewer-name"></span><button class="btn btn-primary" id="viewer-toggle" hidden></button></div>
   </div>

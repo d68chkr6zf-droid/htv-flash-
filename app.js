@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.13.0';
+const APP_VERSION = '1.14.0';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -669,9 +669,10 @@ function showViewer() {
     }).catch(() => { if (token === viewer.token) toast('Aperçu indisponible pour ce fichier RAW'); });
   }
   // photo finale : fond vert et texte appliqués
-  if (typeof bgActiveFor === 'function' && (bgActiveFor(p) || (typeof txtActiveFor === 'function' && txtActiveFor(p)))) {
+  const fp = viewer.list === detailPhotos ? (p.edit && p.edit.dirty ? detailProxy(p) : null) : p;
+  if (fp && typeof bgActiveFor === 'function' && (fp !== p || bgActiveFor(p) || txtActiveFor(p))) {
     const token = (viewer.token = (viewer.token || 0) + 1);
-    finalCanvas(p, 2000).then((c) => new Promise((r) => c.toBlob(r, 'image/jpeg', 0.9))).then((blob) => {
+    finalCanvas(fp, 2000).then((c) => new Promise((r) => c.toBlob(r, 'image/jpeg', 0.9))).then((blob) => {
       if (token !== viewer.token || !blob) return;
       if (viewer.url) URL.revokeObjectURL(viewer.url);
       viewer.url = URL.createObjectURL(blob);
@@ -1074,6 +1075,7 @@ async function saveClient(rootArg) {
       printedAt: '',
       texte: txtActive() ? { text: txtState.text.trim(), font: txtFont().name, color: txtState.color, pos: txtState.pos, size: txtState.size } : null,
       texteParPhoto: txtCustomList(sel),
+      fondParPhoto: Object.fromEntries(sel.map((p) => [p.name, bgFor(p)])),
     };
     await writeClientFiles(c, dir);
     await db.putClient(c);
@@ -1502,7 +1504,7 @@ async function loadDetailPhotos(c, ask) {
     try {
       const d = await dir.getDirectoryHandle(sub);
       for await (const [name, h] of d.entries()) {
-        if (h.kind === 'file' && (IMG_EXT.includes(ext(name)) || RAW_EXT.includes(ext(name)))) entries.push({ name: sub === '2-Retouchees' ? `✨ ${name}` : name, file: await h.getFile() });
+        if (h.kind === 'file' && (IMG_EXT.includes(ext(name)) || RAW_EXT.includes(ext(name)))) entries.push({ name: sub === '2-Retouchees' ? `✨ ${name}` : name, file: await h.getFile(), dir: d, fname: name });
       }
     } catch { /* sous-dossier absent */ }
   }
@@ -1519,6 +1521,18 @@ async function loadDetailPhotos(c, ask) {
     try { c.thumbData = await smallThumbData(finals[0].file); c.thumbFinal = true; await db.putClient(c); } catch (e) { console.warn(e); }
   }
   detailPhotos = shown.map((e, i) => ({ id: `d${i}`, name: e.name, file: e.file, raw: null, rawOnly: RAW_EXT.includes(ext(e.name)), thumb: null, selected: false }));
+  // chaque photo (finale ou originale sur fond vert) peut changer de fond : on garde l'original à côté
+  shown.forEach((e, i) => {
+    if (e.name.startsWith('✨') || !IMG_EXT.includes(ext(e.fname))) return;
+    const m = /^(.*)_(fond|texte)$/i.exec(stem(e.fname));
+    const orig = m ? entries.find((o) => o.dir === e.dir && IMG_EXT.includes(ext(o.fname)) && stem(o.fname).toLowerCase() === m[1].toLowerCase()) : e;
+    if (!orig) return;
+    const p = detailPhotos[i];
+    p.src = { name: orig.fname, file: orig.file };
+    p.dir = e.dir;
+    p.finalName = m ? e.fname : null;
+    p.edit = { bg: { wall: '', floor: '', scene: '', seam: bgSeam(), ...((c.fondParPhoto || {})[orig.fname] || {}) }, txt: txtFromClient(c, orig.fname), dirty: false };
+  });
   if (!detailPhotos.length) { empty.hidden = false; empty.textContent = 'Aucune photo dans ce dossier.'; }
   const frag = document.createDocumentFragment();
   detailPhotos.forEach((p) => frag.appendChild(photoTile(p, { list: detailPhotos })));

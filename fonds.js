@@ -311,6 +311,7 @@ async function bgRefreshTiles() {
 
 /* ---------- Barre de choix des fonds (étape 2) ---------- */
 async function renderBgBar() {
+  bgChoiceCache = null;
   const bar = $('#bg-bar');
   if (!bar) return;
   const theme = currentThemeId();
@@ -513,39 +514,117 @@ function bindBgSettings() {
   $('#set-bg-tol').addEventListener('change', (e) => { settings.bgTol = Number(e.target.value); saveSettings(); });
 }
 
-/* ---------- Vue en grand (étape 2) : un fond différent pour cette photo ---------- */
-function renderViewerBg(p) {
+/* ---------- Vue en grand : un fond différent pour cette photo (étape 2 et fiche client) ---------- */
+let bgChoiceCache = null;
+async function bgChoices() {
+  const theme = currentThemeId();
+  if (bgChoiceCache && bgChoiceCache.theme === theme) return bgChoiceCache;
+  if (libHandle && !libScanned && (await libPerm(false))) await libScan();
+  const out = { theme };
+  for (const kind of ['wall', 'floor']) {
+    const list = (await bgList(theme, kind)).filter((b) => !bgHidden().includes(b.id));
+    out[kind] = (await Promise.all(list.map(async (b) => {
+      try { const url = await bgPreviewUrl(b.id); return url ? { id: b.id, url } : null; } catch { return null; }
+    }))).filter(Boolean);
+  }
+  bgChoiceCache = out;
+  return out;
+}
+// fiche client : la photo d'origine sur fond vert, avec le fond et le texte en cours de modification
+function detailProxy(p) {
+  return { id: `${p.id}-e`, name: p.src.name, file: p.src.file, rawOnly: false, bg: p.edit.bg, txt: p.edit.txt };
+}
+const viewerInClient = (p) => Boolean(p && p.src && viewer.list === detailPhotos);
+async function renderViewerBg(p) {
   const box = $('#viewer-bg');
-  const show = viewer.selectable && current === 'wizard' && wiz.step === 2 && $('#bg-walls') && $('#bg-walls').children.length > 1;
-  box.hidden = !show;
-  $('#viewer').classList.toggle('with-bg', Boolean(show));
-  if (!show) return;
-  const st = bgFor(p);
-  const copy = (sel, kind) => $$(`${sel} .bg-opt`).map((o) => {
-    const id = o.dataset.bgId || '';
-    const img = o.querySelector('img');
-    return `<button type="button" class="vbg-opt${st[kind] === id ? ' on' : ''}" data-vbg-kind="${kind}" data-vbg-id="${esc(id)}">${img ? `<img src="${img.src}" alt="">` : 'Vert'}</button>`;
-  }).join('');
-  $('#vbg-walls').innerHTML = copy('#bg-walls', 'wall');
-  $('#vbg-floors').innerHTML = copy('#bg-floors', 'floor');
-  $('#vbg-same').hidden = !p.bg;
+  const hide = () => { box.hidden = true; $('#viewer').classList.remove('with-bg', 'with-edit'); };
+  const inWizard = viewer.selectable && current === 'wizard' && wiz.step === 2;
+  const inClient = viewerInClient(p);
+  if (!inWizard && !inClient) return hide();
+  const ch = await bgChoices();
+  if (viewer.list[viewer.idx] !== p || $('#viewer').hidden) return;
+  if (inWizard && !ch.wall.length && !ch.floor.length) return hide();
+  box.hidden = false;
+  $('#viewer').classList.add('with-bg');
+  $('#viewer').classList.toggle('with-edit', inClient);
+  const st = inClient ? p.edit.bg : bgFor(p);
+  const opts = (kind) => `<button type="button" class="vbg-opt${st[kind] ? '' : ' on'}" data-vbg-kind="${kind}" data-vbg-id="">Vert</button>`
+    + ch[kind].map((b) => `<button type="button" class="vbg-opt${st[kind] === b.id ? ' on' : ''}" data-vbg-kind="${kind}" data-vbg-id="${esc(b.id)}"><img src="${b.url}" alt=""></button>`).join('');
+  $('#vbg-walls').innerHTML = opts('wall');
+  $('#vbg-floors').innerHTML = opts('floor');
+  $('#vbg-title').textContent = inClient ? 'Changer le fond et le texte de cette photo' : 'Fond de cette photo';
+  $('#vbg-same').hidden = inClient || !p.bg;
+  $('#vbg-client').hidden = !inClient;
+  if (inClient) {
+    if ($('#vbg-text').value !== p.edit.txt.text) $('#vbg-text').value = p.edit.txt.text;
+    $('#vbg-save').disabled = !p.edit.dirty;
+  }
 }
 function bindViewerBg() {
-  $('#viewer-bg').addEventListener('click', (e) => {
+  $('#viewer-bg').addEventListener('click', async (e) => {
     const p = viewer.list[viewer.idx];
     if (!p) return;
+    const inClient = viewerInClient(p);
+    if (e.target.closest('#vbg-save')) { if (inClient) await saveDetailEdit(p); return; }
     if (e.target.closest('#vbg-same')) delete p.bg;
     else {
       const o = e.target.closest('[data-vbg-kind]');
       if (!o) return;
-      const st = { ...bgFor(p), scene: '' };
+      const st = { ...(inClient ? p.edit.bg : bgFor(p)), scene: '' };
       st[o.dataset.vbgKind] = o.dataset.vbgId;
       const pf = o.dataset.vbgKind === 'wall' && o.dataset.vbgId && bgPairs()[o.dataset.vbgId];
-      if (pf && $(`#bg-floors [data-bg-id="${CSS.escape(pf)}"]`)) st.floor = pf;
-      p.bg = st;
+      if (pf && bgChoiceCache && bgChoiceCache.floor.some((b) => b.id === pf)) st.floor = pf;
+      if (inClient) { p.edit.bg = st; p.edit.dirty = true; } else p.bg = st;
     }
     showViewer(); // image en grand et choix mis à jour
+    if (inClient) return;
     bgThumbFor(p).then((u) => { $$(`#form-grid img[data-pid="${p.id}"]`).forEach((el) => { el.src = u; }); }).catch(() => {});
     $$(`#form-grid .ph[data-pid="${p.id}"]`).forEach((t) => t.classList.toggle('own-bg', Boolean(p.bg)));
   });
+  let tm = null;
+  $('#vbg-text').addEventListener('input', (e) => {
+    const p = viewer.list[viewer.idx];
+    if (!viewerInClient(p)) return;
+    p.edit.txt.text = e.target.value.slice(0, 80);
+    p.edit.dirty = true;
+    $('#vbg-save').disabled = false;
+    clearTimeout(tm); tm = setTimeout(showViewer, 600);
+  });
+}
+// fiche client : texte et fond enregistrés pour une photo
+function txtFromClient(c, name) {
+  const t = (c.texteParPhoto || []).find((x) => x.photo === name) || c.texte;
+  const f = t && TXT_FONTS.find((x) => x.name === t.font);
+  return { text: (t && t.text) || '', font: f ? f.id : '', color: (t && t.color) || 'blanc', pos: (t && t.pos) || 'bas', size: (t && t.size) || 'M' };
+}
+// fiche client : refait la photo finale dans le dossier à partir de l'original sur fond vert
+async function saveDetailEdit(p) {
+  const c = await db.client(detailId);
+  if (!c) return;
+  busy(true, 'Nouvelle photo finale…');
+  try {
+    const proxy = detailProxy(p);
+    const hasBg = bgActiveFor(proxy), hasTxt = txtActiveFor(proxy);
+    let name = null;
+    if (hasBg || hasTxt) {
+      const out = await finalCanvas(proxy);
+      const blob = await new Promise((r) => out.toBlob(r, 'image/jpeg', 0.92));
+      name = `${stem(p.src.name)}_${hasBg ? 'fond' : 'texte'}.jpg`;
+      const w = await (await p.dir.getFileHandle(name, { create: true })).createWritable();
+      await w.write(blob);
+      await w.close();
+    }
+    if (p.finalName && p.finalName !== name) { try { await p.dir.removeEntry(p.finalName); } catch (e) { console.warn(e); } }
+    c.fondParPhoto = { ...(c.fondParPhoto || {}), [p.src.name]: p.edit.bg };
+    const t = p.edit.txt;
+    c.texteParPhoto = [...(c.texteParPhoto || []).filter((x) => x.photo !== p.src.name),
+      { photo: p.src.name, text: t.text.trim(), font: txtFont(t).name, color: t.color, pos: t.pos, size: t.size }];
+    c.thumbFinal = false;
+    await db.putClient(c);
+    syncClientFile(c);
+    busy(false);
+    closeViewer();
+    toast('Nouvelle photo finale enregistrée dans le dossier ✓');
+    await loadDetailPhotos(c);
+  } catch (e) { console.error(e); busy(false); toast(`Enregistrement impossible : ${e.message || e}`, 5000); }
 }
