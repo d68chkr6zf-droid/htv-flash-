@@ -689,3 +689,7 @@ summary { min-height: 48px; display: flex; align-items: center; font-weight: 600
 
 /* refaire les photos d'un client : seules les étapes 2 et 3 */
 #stepper.redo li:not(:nth-child(2)):not(:nth-child(3)) { opacity: .25; }
+
+.vbg-seam { display: flex; align-items: center; gap: 8px; margin-left: 10px; flex: 1; min-width: 260px; }
+.vbg-seam span { font-weight: 700; font-size: .9rem; }
+.vbg-seam input { flex: 1; accent-color: var(--accent); height: 34px; }

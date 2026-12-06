@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.16.1';
+const APP_VERSION = '1.17.0';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1626,7 +1626,8 @@ async function loadDetailPhotos(c, ask) {
     p.src = { name: orig.fname, file: orig.file, rawOnly: RAW_EXT.includes(ext(orig.fname)) };
     p.dir = e.dir;
     p.finalName = m ? e.fname : null;
-    p.edit = { bg: { wall: '', floor: '', scene: '', seam: bgSeam(), ...((c.fondParPhoto || {})[orig.fname] || {}) }, txt: txtFromClient(c, orig.fname), dirty: false };
+    const sb = (c.fondParPhoto || {})[orig.fname] || {};
+    p.edit = { bg: { wall: '', floor: '', scene: '', ...sb, ownSeam: sb.ownSeam ?? sb.seam ?? bgSeam() }, txt: txtFromClient(c, orig.fname), dirty: false };
   });
   if (!detailPhotos.length) { empty.hidden = false; empty.textContent = 'Aucune photo dans ce dossier.'; }
   const frag = document.createDocumentFragment();

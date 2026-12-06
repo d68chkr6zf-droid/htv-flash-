@@ -17,7 +17,9 @@ const bgTol = () => Number(settings.bgTol ?? 50); // force du détourage (0 à 1
 const bgActive = () => Boolean(bgState.wall || bgState.floor || bgState.scene);
 const bgKey = () => `${bgState.scene}|${bgState.wall}|${bgState.floor}|${bgSeam()}|${bgTol()}`;
 // fond d'une photo : le sien (choisi dans la vue en grand) ou, à défaut, celui de toute la séance
-const bgFor = (p) => (p && p.bg) || { wall: bgState.wall, floor: bgState.floor, scene: bgState.scene, seam: bgSeam() };
+// la jonction suit le curseur général, sauf si on l'a réglée pour cette photo (ownSeam, dans la vue en grand)
+const bgFor = (p) => (p && p.bg ? { ...p.bg, seam: p.bg.ownSeam ?? bgSeam() } : { wall: bgState.wall, floor: bgState.floor, scene: bgState.scene, seam: bgSeam() });
+const bgAnyBoth = () => (bgState.wall && bgState.floor) || session.photos.some((p) => p.bg && p.bg.wall && p.bg.floor);
 const bgActiveFor = (p) => { const s = bgFor(p); return Boolean(s.wall || s.floor || s.scene); };
 const bgKeyFor = (p) => { const s = bgFor(p); return `${s.scene}|${s.wall}|${s.floor}|${s.seam}|${bgTol()}|${JSON.stringify(s.move || '')}`; };
 // déplacement des personnes sur le décor : { x, y } en fraction de la photo, s = échelle
@@ -353,7 +355,7 @@ async function renderBgBar() {
   $('#bg-walls').innerHTML = await row(walls, 'wall');
   $('#bg-floors').innerHTML = await row(floors, 'floor');
   $('#bg-seam').value = bgSeam();
-  $('#bg-fine').hidden = !(bgState.wall && bgState.floor);
+  $('#bg-fine').hidden = !bgAnyBoth();
 }
 function bindBgBar() {
   $('#bg-lib-ask').addEventListener('click', async (e) => {
@@ -372,7 +374,7 @@ function bindBgBar() {
     const pf = kind === 'wall' && b.dataset.bgId && bgPairs()[b.dataset.bgId];
     if (pf && $(`#bg-floors [data-bg-id="${CSS.escape(pf)}"]`)) bgState.floor = pf;
     $$('#bg-bar [data-bg-kind]').forEach((x) => x.classList.toggle('on', bgState[x.dataset.bgKind] === x.dataset.bgId));
-    $('#bg-fine').hidden = !(bgState.wall && bgState.floor);
+    $('#bg-fine').hidden = !bgAnyBoth();
     bgRefreshTiles();
   });
   let t;
@@ -569,6 +571,10 @@ async function renderViewerBg(p) {
   $('#vbg-title').textContent = inClient ? 'Changer le fond et le texte de cette photo' : 'Fond de cette photo';
   $('#vbg-same').hidden = inClient || !p.bg;
   $('#vbg-move').hidden = !(st.wall || st.floor);
+  $('#vbg-seam-row').hidden = !(st.wall && st.floor);
+  $('#vbg-seam').value = inClient ? (p.edit.bg.ownSeam ?? bgSeam()) : st.seam;
+  const own = inClient ? p.edit.bg.ownSeam != null : Boolean(p.bg && p.bg.ownSeam != null);
+  $('#vbg-seam-reset').hidden = inClient || !own;
   $('#vbg-move-reset').hidden = !bgMoved(st.move);
   $('#vbg-client').hidden = !inClient;
   if (inClient) {
@@ -621,6 +627,30 @@ function bindViewerBg() {
     if (inClient) return;
     bgThumbFor(p).then((u) => { $$(`#form-grid img[data-pid="${p.id}"]`).forEach((el) => { el.src = u; }); }).catch(() => {});
     $$(`#form-grid .ph[data-pid="${p.id}"]`).forEach((t) => t.classList.toggle('own-bg', Boolean(p.bg)));
+  });
+  let ts = null;
+  $('#vbg-seam').addEventListener('input', (e) => {
+    const p = viewer.list[viewer.idx];
+    if (!p) return;
+    const v = Number(e.target.value);
+    if (viewerInClient(p)) { p.edit.bg.ownSeam = v; p.edit.dirty = true; $('#vbg-save').disabled = false; }
+    else { p.bg = { ...bgFor(p), ownSeam: v }; $('#vbg-seam-reset').hidden = false; }
+    clearTimeout(ts);
+    ts = setTimeout(() => {
+      showViewer();
+      if (!viewerInClient(p)) {
+        bgThumbFor(p).then((u) => { $$(`#form-grid img[data-pid="${p.id}"]`).forEach((el) => { el.src = u; }); }).catch(() => {});
+        $$(`#form-grid .ph[data-pid="${p.id}"]`).forEach((t) => t.classList.add('own-bg'));
+        $('#bg-fine').hidden = !bgAnyBoth();
+      }
+    }, 250);
+  });
+  $('#vbg-seam-reset').addEventListener('click', () => {
+    const p = viewer.list[viewer.idx];
+    if (!p || !p.bg) return;
+    delete p.bg.ownSeam;
+    showViewer();
+    bgThumbFor(p).then((u) => { $$(`#form-grid img[data-pid="${p.id}"]`).forEach((el) => { el.src = u; }); }).catch(() => {});
   });
   let tm = null;
   $('#vbg-text').addEventListener('input', (e) => {
