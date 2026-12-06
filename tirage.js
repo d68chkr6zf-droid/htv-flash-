@@ -135,17 +135,22 @@ async function reprintClient() {
     const k = Object.keys(qty).find((n) => stem(n).toLowerCase() === base);
     return k ? Number(qty[k]) || 1 : 1;
   };
-  const total = photos.reduce((n, p) => n + copiesOf(p), 0);
-  if (!(await confirmBox('Imprimer les photos ?', `${total} tirage(s) 10 × 15 de ${c.prenom} ${c.nom}${c.printCount ? ` (commande : ${c.printCount} tirage(s))` : ''}.`, '🖨️ Imprimer'))) return;
+  // choix des photos et du nombre de tirages (par défaut : la commande)
+  const urls = photos.map((p) => URL.createObjectURL(p.file));
+  const pick = await pickPrints(photos.map((p, i) => ({ key: p.id, url: urls[i], name: p.name, qty: copiesOf(p) })),
+    `${c.prenom} ${c.nom}${c.printCount ? ` · commande : ${c.printCount} tirage(s)` : ''}`);
+  urls.forEach((u) => URL.revokeObjectURL(u));
+  if (!pick) return;
   busy(true, 'Préparation du tirage papier…');
   try {
     const canvases = [];
     for (const p of photos) {
+      if (!pick[p.id]) continue;
       const bmp = await createImageBitmap(p.file);
       const s = Math.min(1, 2400 / Math.max(bmp.width, bmp.height));
       const cv = Object.assign(document.createElement('canvas'), { width: Math.round(bmp.width * s), height: Math.round(bmp.height * s) });
       cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
-      for (let k = 0; k < copiesOf(p); k++) canvases.push(cv);
+      for (let k = 0; k < pick[p.id]; k++) canvases.push(cv);
     }
     busy(false);
     await printCanvases(canvases);
@@ -153,4 +158,31 @@ async function reprintClient() {
     await db.putClient(c);
     syncClientFile(c);
   } catch (e) { console.error(e); busy(false); toast(`Impression impossible : ${e.message || e}`, 5000); }
+}
+
+// fenêtre : quelles photos imprimer et combien de chaque (0 = pas imprimée) ; renvoie { clé: nombre } ou null
+function pickPrints(items, subtitle = '') {
+  return new Promise((resolve) => {
+    const q = Object.fromEntries(items.map((it) => [it.key, it.qty]));
+    const box = $('#pp-modal');
+    $('#pp-sub').textContent = subtitle;
+    const render = () => {
+      $('#pp-grid').innerHTML = items.map((it) => `<div class="pp-item${q[it.key] ? '' : ' off'}"><img src="${it.url}" alt=""><span class="pp-name">${esc(it.name.replace(/^✨ /, ''))}</span>
+        <div class="qty"><button type="button" data-pp="-1" data-pk="${esc(it.key)}" ${q[it.key] <= 0 ? 'disabled' : ''} aria-label="Un de moins">−</button><b>${q[it.key]}</b><button type="button" data-pp="1" data-pk="${esc(it.key)}" ${q[it.key] >= 10 ? 'disabled' : ''} aria-label="Un de plus">+</button></div></div>`).join('');
+      const n = Object.values(q).reduce((a, b) => a + b, 0);
+      $('#pp-ok').textContent = `🖨️ Imprimer ${n} tirage${n > 1 ? 's' : ''}`;
+      $('#pp-ok').disabled = !n;
+    };
+    const done = (v) => { box.hidden = true; box.onclick = null; resolve(v); };
+    box.onclick = (e) => {
+      const b = e.target.closest('[data-pp]');
+      if (b) { q[b.dataset.pk] = Math.min(10, Math.max(0, q[b.dataset.pk] + Number(b.dataset.pp))); render(); return; }
+      if (e.target.closest('#pp-none')) { Object.keys(q).forEach((k) => { q[k] = 0; }); render(); return; }
+      if (e.target.closest('#pp-one')) { Object.keys(q).forEach((k) => { q[k] = 1; }); render(); return; }
+      if (e.target.closest('#pp-cancel')) return done(null);
+      if (e.target.closest('#pp-ok')) return done({ ...q });
+    };
+    render();
+    box.hidden = false;
+  });
 }

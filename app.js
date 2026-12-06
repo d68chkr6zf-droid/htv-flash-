@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.17.0';
+const APP_VERSION = '1.18.0';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1017,9 +1017,19 @@ async function redoSave(print) {
   if (!c) return;
   const sel = session.photos.filter((p) => p.selected);
   const canvases = [];
+  const qty = c.printQty || {};
+  const ordered = (p) => { const k = Object.keys(qty).find((n) => stem(n).toLowerCase() === stem(p.name).toLowerCase()); return k ? Number(qty[k]) || 1 : 1; };
+  let pick = null;
+  if (print) {
+    busy(true, 'Préparation des aperçus…');
+    const items = [];
+    for (const p of sel) items.push({ key: p.id, url: (await finalThumbUrl(p).catch(() => '')) || p.thumb || '', name: p.name, qty: ordered(p) });
+    busy(false);
+    pick = await pickPrints(items, `${c.prenom} ${c.nom}`);
+    if (!pick) return; // rien d'enregistré : on reste à l'étape 3
+  }
   try {
-    const qty = c.printQty || {};
-    const copiesOf = (p) => { const k = Object.keys(qty).find((n) => stem(n).toLowerCase() === stem(p.name).toLowerCase()); return k ? Number(qty[k]) || 1 : 1; };
+    const copiesOf = (p) => (pick ? pick[p.id] || 0 : 0);
     let i = 0;
     for (const p of sel) {
       busy(true, `Photo ${++i} / ${sel.length}…`, i / (sel.length + 1));
@@ -1039,7 +1049,7 @@ async function redoSave(print) {
       const t = txtFor(p);
       c.texteParPhoto = [...(c.texteParPhoto || []).filter((x) => x.photo !== p.name),
         { photo: p.name, text: t.text.trim(), font: txtFont(t).name, color: t.color, pos: t.pos, size: t.size }];
-      if (print) {
+      if (print && copiesOf(p)) {
         const src = out || (await bgPhotoCanvas(p, 2400));
         const s = Math.min(1, 2400 / Math.max(src.width, src.height));
         const cv = Object.assign(document.createElement('canvas'), { width: Math.round(src.width * s), height: Math.round(src.height * s) });

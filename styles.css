@@ -693,3 +693,13 @@ summary { min-height: 48px; display: flex; align-items: center; font-weight: 600
 .vbg-seam { display: flex; align-items: center; gap: 8px; margin-left: 10px; flex: 1; min-width: 260px; }
 .vbg-seam span { font-weight: 700; font-size: .9rem; }
 .vbg-seam input { flex: 1; accent-color: var(--accent); height: 34px; }
+
+/* choix des photos à imprimer */
+.pp-box { width: min(1000px, 94vw); max-width: none; max-height: 92vh; display: flex; flex-direction: column; }
+.pp-quick { display: flex; gap: 8px; justify-content: center; margin: 4px 0 10px; }
+.pp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; overflow: auto; padding: 4px; }
+.pp-item { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px; border-radius: 14px; border: 3px solid var(--accent); background: rgba(255,255,255,.05); }
+.pp-item.off { border-color: transparent; opacity: .55; }
+.pp-item img { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 10px; background: rgba(255,255,255,.06); }
+.pp-name { font-size: .8rem; opacity: .8; }
+#pp-ok:disabled { opacity: .45; }
