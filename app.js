@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.15.0';
+const APP_VERSION = '1.16.0';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -877,10 +877,12 @@ function renderStepper() {
   }).join('');
 }
 function showStep(n) {
-  if (wiz.savedId && n < 6) n = 6; // fiche déjà enregistrée : on ne revient plus en arrière
+  if (wiz.redo) n = Math.min(Math.max(n, 2), 3); // refaire les photos d'un client : étapes 2 et 3 seulement
+  else if (wiz.savedId && n < 6) n = 6; // fiche déjà enregistrée : on ne revient plus en arrière
   wiz.step = Math.min(Math.max(n, 1), 8);
   $$('.wiz-step').forEach((s) => s.classList.toggle('active', Number(s.dataset.step) === wiz.step));
-  $('#screen-title').textContent = wiz.step <= 7 ? `Étape ${wiz.step} sur 7` : 'Terminé';
+  $('#screen-title').textContent = wiz.redo ? `Refaire les photos de ${wiz.redo.label} · étape ${wiz.step - 1} sur 2` : wiz.step <= 7 ? `Étape ${wiz.step} sur 7` : 'Terminé';
+  $('#stepper').classList.toggle('redo', Boolean(wiz.redo));
   $('#stepper').hidden = wiz.step === 8;
   renderStepper();
   // étape 1 : on repart toujours d'une carte à lire (jamais les photos d'une carte précédente)
@@ -935,7 +937,10 @@ function updateWizNav() {
   const problem = stepProblem(s);
   hint.textContent = problem;
   next.classList.toggle('btn-success', false);
-  if (s === 6) next.textContent = wiz.savedId ? 'Passer au paiement →' : '✅ Valider';
+  prev.style.visibility = wiz.redo ? 'visible' : prev.style.visibility;
+  $('#wiz-redo-print').hidden = !(wiz.redo && s === 3 && printOn());
+  if (wiz.redo && s === 3) next.textContent = '💾 Enregistrer';
+  else if (s === 6) next.textContent = wiz.savedId ? 'Passer au paiement →' : '✅ Valider';
   else if (s === 7) next.textContent = 'Terminer';
   else next.textContent = 'Suivant →';
   next.style.opacity = problem ? .5 : 1;
@@ -943,6 +948,7 @@ function updateWizNav() {
 async function wizNext() {
   const s = wiz.step;
   const problem = stepProblem(s);
+  if (wiz.redo && s === 3 && !problem) return redoSave(false);
   if (problem) { if (s === 4) formErrors(true); if (s === 4 && !formErrors().length) $('#print-box').scrollIntoView({ behavior: 'smooth', block: 'center' }); toast(problem); return; }
   if (s === 6 && !wiz.savedId) {
     if (wiz.savingAt && Date.now() - wiz.savingAt < 12000) { toast('Enregistrement en cours, patientez…'); return; }
@@ -966,7 +972,93 @@ async function wizNext() {
   }
   go('wizard', s + 1);
 }
-function wizPrev() { if (wiz.step > 1) go('wizard', wiz.step - 1); }
+function wizPrev() {
+  if (wiz.redo && wiz.step <= 2) { const id = wiz.redo.clientId; newSession(); go(`client/${id}`); return; }
+  if (wiz.step > 1) go('wizard', wiz.step - 1);
+}
+
+/* ---------- Refaire les photos d'un client (photo ratée) : étapes 2 et 3 depuis sa fiche ---------- */
+async function startRedo() {
+  const c = await db.client(detailId);
+  if (!c) return;
+  if (session.photos.length && !wiz.savedId && !(await confirmBox('Une séance est en cours', "Les photos de la carte en cours seront retirées de l'écran (elles restent sur la carte).", 'Continuer'))) return;
+  let dir = null;
+  try { dir = await (await clientDir(c, true)).getDirectoryHandle('1-A-retoucher'); } catch { dir = null; }
+  if (!dir) { toast('Dossier du client introuvable.', 4000); return; }
+  busy(true, 'Lecture des photos du client…');
+  try {
+    const entries = [];
+    for await (const [name, h] of dir.entries()) {
+      if (h.kind !== 'file' || /_(fond|texte)$/i.test(stem(name))) continue; // les photos finales seront refaites
+      if (IMG_EXT.includes(ext(name)) || RAW_EXT.includes(ext(name))) entries.push({ path: name, name, file: await h.getFile() });
+    }
+    const photos = groupFiles(entries);
+    busy(false);
+    if (!photos.length) { toast('Aucune photo d\'origine dans le dossier du client.', 4000); return; }
+    newSession();
+    loadSession(`${c.prenom} ${c.nom}`, photos, true);
+    // on repart des réglages enregistrés : fond et texte de chaque photo
+    const gt = txtFromClient({ texte: c.texte }, '');
+    Object.assign(txtState, gt);
+    for (const p of photos) {
+      p.selected = true;
+      const bg = (c.fondParPhoto || {})[p.name];
+      if (bg && (bg.wall || bg.floor || bg.scene)) p.bg = { ...bg };
+      const own = (c.texteParPhoto || []).find((t) => t.photo === p.name);
+      if (own) p.txt = txtFromClient({ texteParPhoto: [own] }, p.name);
+    }
+    wiz.redo = { clientId: c.id, dir, label: `${c.prenom} ${c.nom}` };
+    go('wizard', 2);
+  } catch (e) { console.error(e); busy(false); toast(`Lecture impossible : ${e.message || e}`, 5000); }
+}
+async function redoSave(print) {
+  const r = wiz.redo;
+  const c = r && (await db.client(r.clientId));
+  if (!c) return;
+  const sel = session.photos.filter((p) => p.selected);
+  const canvases = [];
+  try {
+    const qty = c.printQty || {};
+    const copiesOf = (p) => { const k = Object.keys(qty).find((n) => stem(n).toLowerCase() === stem(p.name).toLowerCase()); return k ? Number(qty[k]) || 1 : 1; };
+    let i = 0;
+    for (const p of sel) {
+      busy(true, `Photo ${++i} / ${sel.length}…`, i / (sel.length + 1));
+      const hasBg = bgActiveFor(p), hasTxt = txtActiveFor(p);
+      const keep = hasBg || hasTxt ? `${stem(p.name)}_${hasBg ? 'fond' : 'texte'}.jpg` : null;
+      let out = null;
+      if (keep) {
+        out = await finalCanvas(p);
+        const blob = await new Promise((ok) => out.toBlob(ok, 'image/jpeg', 0.92));
+        const w = await (await r.dir.getFileHandle(keep, { create: true })).createWritable();
+        await w.write(blob);
+        await w.close();
+      }
+      // l'ancienne photo finale (autre nom) disparaît
+      for (const old of [`${stem(p.name)}_fond.jpg`, `${stem(p.name)}_texte.jpg`]) if (old !== keep) { try { await r.dir.removeEntry(old); } catch { /* absente */ } }
+      c.fondParPhoto = { ...(c.fondParPhoto || {}), [p.name]: bgFor(p) };
+      const t = txtFor(p);
+      c.texteParPhoto = [...(c.texteParPhoto || []).filter((x) => x.photo !== p.name),
+        { photo: p.name, text: t.text.trim(), font: txtFont(t).name, color: t.color, pos: t.pos, size: t.size }];
+      if (print && !p.rawOnly) {
+        const src = out || (await bgPhotoCanvas(p, 2400));
+        const s = Math.min(1, 2400 / Math.max(src.width, src.height));
+        const cv = Object.assign(document.createElement('canvas'), { width: Math.round(src.width * s), height: Math.round(src.height * s) });
+        cv.getContext('2d').drawImage(src, 0, 0, cv.width, cv.height);
+        for (let k = 0; k < copiesOf(p); k++) canvases.push(cv);
+      }
+    }
+    c.texte = txtActive() ? { text: txtState.text.trim(), font: txtFont().name, color: txtState.color, pos: txtState.pos, size: txtState.size } : null;
+    c.thumbFinal = false;
+    c.redoneAt = new Date().toISOString();
+    await db.putClient(c);
+    syncClientFile(c);
+    busy(false);
+    if (print && canvases.length) { await printCanvases(canvases); c.printedAt = new Date().toISOString(); await db.putClient(c); }
+    toast(print ? 'Photos refaites, enregistrées et envoyées à l\'imprimante ✓' : 'Photos refaites et enregistrées dans le dossier du client ✓', 4000);
+    newSession();
+    go(`client/${c.id}`);
+  } catch (e) { console.error(e); busy(false); toast(`Enregistrement impossible : ${e.message || e}`, 5000); }
+}
 
 function newSession({ keepPhotos = false } = {}) {
   $('#client-form').reset();
@@ -980,6 +1072,7 @@ function newSession({ keepPhotos = false } = {}) {
   bgState.wall = ''; bgState.floor = ''; bgState.scene = '';
   session.photos.forEach((p) => { delete p.bg; });
   wiz.pendingSave = false;
+  wiz.redo = null;
   payState.clientId = '';
   payState.formula = null;
   payState.amount = '';
@@ -1538,6 +1631,7 @@ async function loadDetailPhotos(c, ask) {
   detailPhotos.forEach((p) => frag.appendChild(photoTile(p, { list: detailPhotos })));
   grid.appendChild(frag);
   $('#cd-print').hidden = !detailPhotos.some((p) => !p.rawOnly);
+  $('#cd-redo').hidden = !detailPhotos.some((p) => p.src);
 }
 
 /* ---------------------------------------------------------
@@ -1811,6 +1905,8 @@ function bind() {
     go('clients');
   });
   $('#cd-print').addEventListener('click', reprintClient);
+  $('#cd-redo').addEventListener('click', startRedo);
+  $('#wiz-redo-print').addEventListener('click', () => { if (wiz.redo && wiz.step === 3) redoSave(true); });
   $('#cd-add').addEventListener('click', async () => {
     const c = await db.client(detailId);
     const sel = session.photos.filter((p) => p.selected);

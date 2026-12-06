@@ -686,3 +686,6 @@ summary { min-height: 48px; display: flex; align-items: center; font-weight: 600
 .vbg-move { margin: 2px 0 6px; }
 .viewer.with-bg #viewer-img { max-height: 52vh; margin-top: -210px; }
 .viewer.with-bg.with-edit #viewer-img { max-height: 44vh; margin-top: -290px; }
+
+/* refaire les photos d'un client : seules les étapes 2 et 3 */
+#stepper.redo li:not(:nth-child(2)):not(:nth-child(3)) { opacity: .25; }
