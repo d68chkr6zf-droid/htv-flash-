@@ -154,7 +154,7 @@ main { position: relative; z-index: 1; padding: 20px; max-width: 1400px; margin:
 .steps-preview { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 16px 0 28px; }
 .steps-preview span { padding: 6px 14px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); font-size: .9rem; color: var(--muted); }
 .section-label { font-size: 1rem; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
-.home-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.home-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
 .tile {
   position: relative; min-height: 150px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
