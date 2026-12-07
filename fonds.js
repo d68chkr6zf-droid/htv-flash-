@@ -24,7 +24,7 @@ const bgFor = (p) => (p && p.bg
   ? { ...p.bg, seam: p.bg.ownSeam ?? bgSeam(), auto: p.bg.auto ?? bgAutoAll() }
   : { wall: bgState.wall, floor: bgState.floor, scene: bgState.scene, seam: bgSeam(), auto: bgAutoAll() });
 const bgAnyBoth = () => (bgState.wall && bgState.floor) || session.photos.some((p) => p.bg && p.bg.wall && p.bg.floor);
-const bgActiveFor = (p) => { const s = bgFor(p); return Boolean(s.wall || s.floor || s.scene); };
+const bgActiveFor = (p) => { const s = bgFor(p); return Boolean(s.wall || s.floor || s.scene || s.auto); };
 const bgKeyFor = (p) => { const s = bgFor(p); return `${s.scene}|${s.wall}|${s.floor}|${s.seam}|${bgTol()}|${JSON.stringify(s.move || '')}|${s.auto ? 'A' : ''}`; };
 // déplacement des personnes sur le décor : { x, y } en fraction de la photo, s = échelle
 const bgMoved = (m) => Boolean(m && (m.x || m.y || (m.s && m.s !== 1)));
@@ -219,7 +219,7 @@ function bgScreenStats(pd, W, H) {
     const i = (y * W + x) * 4, r = p[i], g = p[i + 1], b = p[i + 2];
     if (g < 30 || g <= r * 1.05 || g <= b * 1.05) return; // pas vert
     const s = r + g + b;
-    pts.push([r / s, g / s]);
+    pts.push([r / s, g / s, r, g, b]);
   };
   const bandY = Math.round(H * 0.18), bandX = Math.round(W * 0.1);
   for (let y = 0; y < H; y += step) for (let x = 0; x < W; x += step) if (y < bandY || x < bandX || x >= W - bandX) take(x, y);
@@ -229,7 +229,8 @@ function bgScreenStats(pd, W, H) {
   const mr = med(0), mg = med(1);
   const d = pts.map((q) => Math.hypot(q[0] - mr, q[1] - mg)).sort((u, v) => u - v);
   const t1 = Math.max(0.025, d[Math.floor(d.length * 0.98)]); // 98 % du fond sera retiré à coup sûr
-  return { mr, mg, t1, t2: t1 + Math.max(0.06, t1 * 1.1) };
+  // vert « propre » : la couleur médiane du fond, partout la même (sans plis ni ombres)
+  return { mr, mg, t1, t2: t1 + Math.max(0.06, t1 * 1.1), clean: [med(2), med(3), med(4)] };
 }
 // détourage « correction auto » : distance à la couleur du fond, sans tenir compte de la luminosité (plis, ombres)
 function bgKeyAuto(photo, scene, W, H, y0, y1, st, alpha) {
@@ -248,7 +249,7 @@ function bgKeyAuto(photo, scene, W, H, y0, y1, st, alpha) {
       const d = Math.hypot(r / sum - mr, g / sum - mg);
       if (d >= spill) continue; // vert d'un vêtement, loin du vert du fond : on n'y touche pas
       let a = d <= t1 ? 1 : d >= t2 ? 0 : (t2 - d) / (t2 - t1);
-      const bright = (g - 20) / 30;
+      const bright = (g - 12) / 20; // les plis sombres restent du fond
       if (bright < 1) a *= bright < 0 ? 0 : bright;
       A[j] = a;
       p[i + 1] = m + (g - m) * (d < t2 ? 0.1 : 0.45); // enlève le reflet vert sur les personnes
@@ -274,8 +275,8 @@ function bgKeyAuto(photo, scene, W, H, y0, y1, st, alpha) {
       dst[i] = v;
     }
   };
-  pass(O, T, true, true); pass(T, O, false, true); // érosion
-  pass(O, T, true, false); pass(T, O, false, false); // dilatation
+  for (let n = 0; n < 2; n++) { pass(O, T, true, true); pass(T, O, false, true); } // érosion
+  for (let n = 0; n < 2; n++) { pass(O, T, true, false); pass(T, O, false, false); } // dilatation
   const opac = (x, y) => { // lecture lissée de la copie réduite
     const fx = Math.min(w - 1, Math.max(0, (x + 0.5) / k - 0.5)), fy = Math.min(h - 1, Math.max(0, (y + 0.5) / k - 0.5));
     const x0 = fx | 0, y0b = fy | 0, x1 = Math.min(w - 1, x0 + 1), y1b = Math.min(h - 1, y0b + 1), tx = fx - x0, ty = fy - y0b;
@@ -342,7 +343,20 @@ async function bgComposite(src, W, H, st = bgFor(null)) {
     ctx.putImageData(pd, 0, 0);
     return c;
   }
-  if (!wall && !floor) return c;
+  if (!wall && !floor) {
+    if (!st.auto) return c;
+    // aucun décor : la correction nettoie le vert lui-même (un vert uni, sans plis ni ombres, sans reflets)
+    const pd0 = ctx.getImageData(0, 0, W, H);
+    const stats = bgScreenStats(pd0, W, H);
+    if (!stats) return c;
+    const gc = Object.assign(document.createElement('canvas'), { width: W, height: H });
+    const gctx = gc.getContext('2d');
+    gctx.fillStyle = `rgb(${stats.clean.join(',')})`;
+    gctx.fillRect(0, 0, W, H);
+    bgKeyPixels(pd0, gctx.getImageData(0, 0, W, H), W, H, 0, true, true, false, stats);
+    ctx.putImageData(pd0, 0, 0);
+    return c;
+  }
   const sc = Object.assign(document.createElement('canvas'), { width: W, height: H });
   const sctx = sc.getContext('2d');
   const seamY = bgDrawScene(sctx, W, H, wall, floor, st.seam);
@@ -679,7 +693,7 @@ async function renderViewerBg(p) {
   const au = inClient ? (p.edit.bg.auto ?? bgAutoAll()) : bgFor(p).auto;
   $('#vbg-auto').classList.toggle('on', Boolean(au));
   $('#vbg-auto').textContent = au ? '✨ Correction auto du vert : oui' : '✨ Correction auto du vert';
-  $('#vbg-auto').hidden = !(st.wall || st.floor || st.scene);
+  $('#vbg-auto').hidden = false;
   $('#vbg-seam').value = inClient ? (p.edit.bg.ownSeam ?? bgSeam()) : st.seam;
   const own = inClient ? p.edit.bg.ownSeam != null : Boolean(p.bg && p.bg.ownSeam != null);
   $('#vbg-seam-reset').hidden = inClient || !own;
