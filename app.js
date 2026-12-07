@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.20.2';
+const APP_VERSION = '1.21.0';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -793,8 +793,8 @@ function ficheText(c) {
     `E-mail          : ${c.email}`,
     `Portable        : ${c.tel}`,
     `Photos choisies : ${c.photos.length}`,
-    c.texte ? `Texte           : « ${c.texte.text.replace(/\n/g, ' ')} » (police ${c.texte.font}, ${c.texte.color}, en ${c.texte.pos})` : '',
-    ...(c.texteParPhoto || []).map((t) => `Texte ${t.photo} : ${t.text ? `« ${t.text.replace(/\n/g, ' ')} » (police ${t.font}, ${t.color}, en ${t.pos})` : 'sans texte'}`),
+    c.texte ? `Texte           : « ${c.texte.text.replace(/\n/g, ' ')} » (police ${c.texte.font}, ${c.texte.color}, ${txtPosLabel(c.texte)})` : '',
+    ...(c.texteParPhoto || []).map((t) => `Texte ${t.photo} : ${t.text ? `« ${t.text.replace(/\n/g, ' ')} » (police ${t.font}, ${t.color}, ${txtPosLabel(t)})` : 'sans texte'}`),
     `Envoi           : ${c.printCount ? `e-mail + ${c.printCount} tirage(s) papier (${euro(c.printAmount)}) : ${(c.printNames || []).map((n) => `${n}${(c.printQty || {})[n] > 1 ? ` ×${c.printQty[n]}` : ''}`).join(', ')}${c.printedAt ? ' · imprimé' : ''}` : 'e-mail seulement'}`,
     `Droit à l'image : ${c.consent ? 'ACCEPTÉ' : 'REFUSÉ'}`,
     c.consent ? `Texte accepté   : ${settings.consentText.replace(/\n/g, ' ')}` : '',
@@ -1048,7 +1048,7 @@ async function redoSave(print) {
       c.fondParPhoto = { ...(c.fondParPhoto || {}), [p.name]: bgFor(p) };
       const t = txtFor(p);
       c.texteParPhoto = [...(c.texteParPhoto || []).filter((x) => x.photo !== p.name),
-        { photo: p.name, text: t.text.trim(), font: txtFont(t).name, color: t.color, pos: t.pos, size: t.size }];
+        { photo: p.name, text: t.text.trim(), font: txtFont(t).name, color: t.color, pos: t.pos, h: t.h || 'c', dx: t.dx || 0, dy: t.dy || 0, size: t.size }];
       if (print && copiesOf(p)) {
         const src = out || (await bgPhotoCanvas(p, 2400));
         const s = Math.min(1, 2400 / Math.max(src.width, src.height));
@@ -1057,7 +1057,7 @@ async function redoSave(print) {
         for (let k = 0; k < copiesOf(p); k++) canvases.push(cv);
       }
     }
-    c.texte = txtActive() ? { text: txtState.text.trim(), font: txtFont().name, color: txtState.color, pos: txtState.pos, size: txtState.size } : null;
+    c.texte = txtActive() ? { text: txtState.text.trim(), font: txtFont().name, color: txtState.color, pos: txtState.pos, h: txtState.h, dx: txtState.dx, dy: txtState.dy, size: txtState.size } : null;
     c.thumbFinal = false;
     c.redoneAt = new Date().toISOString();
     await db.putClient(c);
@@ -1176,7 +1176,7 @@ async function saveClient(rootArg) {
       printQty: wiz.print === 'paper' ? Object.fromEntries(printSel().map((p) => [p.name, printQty(p)])) : {},
       printAmount: printAmountNow(),
       printedAt: '',
-      texte: txtActive() ? { text: txtState.text.trim(), font: txtFont().name, color: txtState.color, pos: txtState.pos, size: txtState.size } : null,
+      texte: txtActive() ? { text: txtState.text.trim(), font: txtFont().name, color: txtState.color, pos: txtState.pos, h: txtState.h, dx: txtState.dx, dy: txtState.dy, size: txtState.size } : null,
       texteParPhoto: txtCustomList(sel),
       fondParPhoto: Object.fromEntries(sel.map((p) => [p.name, bgFor(p)])),
     };

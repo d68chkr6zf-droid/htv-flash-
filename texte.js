@@ -52,10 +52,13 @@ function txtThemeColor() {
 }
 const txtColor = (id) => (id === 'theme' ? txtThemeColor() : TXT_COLORS.find((c) => c.id === id) || txtThemeColor());
 const TXT_SIZES = { S: 0.06, M: 0.085, L: 0.12 };
-const txtState = { text: '', font: '', color: 'theme', pos: 'bas', size: 'M' };
+// position : pos = haut / milieu / bas, h = g (gauche) / c (centre) / d (droite), dx / dy = réglage fin (part de la photo)
+const txtState = { text: '', font: '', color: 'theme', pos: 'bas', h: 'c', dx: 0, dy: 0, size: 'M' };
+const TXT_STEP = 0.02; // une flèche = 2 % de la photo
+const txtPosLabel = (s) => `${s.pos === 'milieu' ? 'au milieu' : `en ${s.pos}`}${s.h === 'g' ? ' à gauche' : s.h === 'd' ? ' à droite' : ''}${s.dx || s.dy ? ' (ajusté)' : ''}`;
 const txtActive = (s = txtState) => Boolean(s.text.trim());
 const txtFont = (s = txtState) => TXT_FONTS.find((f) => f.id === (s.font || TXT_THEME_FONT[currentThemeId()])) || TXT_FONTS[0];
-const txtKey = (s = txtState) => `${s.text}|${txtFont(s).id}|${s.color}|${s.pos}|${s.size}`;
+const txtKey = (s = txtState) => `${s.text}|${txtFont(s).id}|${s.color}|${s.pos}|${s.h || 'c'}|${s.dx || 0}|${s.dy || 0}|${s.size}`;
 // texte d'une photo : le sien (choisi en touchant la photo à l'étape 3) ou celui de toutes les photos
 const txtFor = (p) => (p && p.txt) || txtState;
 const txtActiveFor = (p) => txtActive(txtFor(p));
@@ -63,7 +66,7 @@ let txtEdit = null; // id de la photo dont on modifie le texte (null = toutes le
 const txtEditPhoto = () => (txtEdit && session.photos.find((p) => p.id === txtEdit)) || null;
 const txtCur = () => txtFor(txtEditPhoto()); // réglages affichés dans les outils
 const txtW = () => { const p = txtEditPhoto(); if (!p) return txtState; if (!p.txt) p.txt = { ...txtState }; return p.txt; }; // réglages à modifier
-function txtReset() { Object.assign(txtState, { text: '', font: '', color: 'theme', pos: 'bas', size: 'M' }); txtEdit = null; session.photos.forEach((p) => { delete p.txt; }); }
+function txtReset() { Object.assign(txtState, { text: '', font: '', color: 'theme', pos: 'bas', h: 'c', dx: 0, dy: 0, size: 'M' }); txtEdit = null; session.photos.forEach((p) => { delete p.txt; }); }
 
 let txtFontsReady = null;
 function txtLoadFonts() {
@@ -111,7 +114,11 @@ function txtDraw(ctx, W, H, s = txtState) {
   const block = lh * lines.length;
   const margin = H * 0.06;
   let y = s.pos === 'haut' ? margin : s.pos === 'milieu' ? (H - block) / 2 : H - margin - block;
-  ctx.textAlign = 'center';
+  const mx = W * 0.05;
+  let x = s.h === 'g' ? mx : s.h === 'd' ? W - mx : W / 2;
+  y += (s.dy || 0) * H;
+  x += (s.dx || 0) * W;
+  ctx.textAlign = s.h === 'g' ? 'left' : s.h === 'd' ? 'right' : 'center';
   ctx.textBaseline = 'top';
   ctx.lineJoin = 'round';
   for (const l of lines) {
@@ -120,10 +127,10 @@ function txtDraw(ctx, W, H, s = txtState) {
     ctx.shadowOffsetY = size * 0.04;
     ctx.lineWidth = Math.max(1, size * 0.07);
     ctx.strokeStyle = col.stroke;
-    ctx.strokeText(l, W / 2, y);
+    ctx.strokeText(l, x, y);
     ctx.shadowColor = 'transparent';
     ctx.fillStyle = col.c;
-    ctx.fillText(l, W / 2, y);
+    ctx.fillText(l, x, y);
     y += lh;
   }
   ctx.restore();
@@ -164,7 +171,8 @@ function renderTextTools() {
   if (ta.value !== s.text) ta.value = s.text;
   renderTextFonts();
   $('#txt-colors').innerHTML = [txtThemeColor(), ...TXT_COLORS].map((c) => `<button type="button" class="txt-color${s.color === c.id ? ' on' : ''}${c.id === 'theme' ? ' theme' : ''}" data-txt-color="${c.id}" style="background:${c.c}" aria-label="${c.id === 'theme' ? 'Couleur du thème' : c.id}">${c.id === 'theme' ? '⭐' : ''}</button>`).join('');
-  $$('[data-txt-pos]').forEach((b) => b.classList.toggle('on', b.dataset.txtPos === s.pos));
+  $$('[data-txt-cell]').forEach((b) => b.classList.toggle('on', b.dataset.txtCell === `${s.pos}-${s.h || 'c'}`));
+  $('#txt-fine-reset').disabled = !(s.dx || s.dy);
   $$('[data-txt-size]').forEach((b) => b.classList.toggle('on', b.dataset.txtSize === s.size));
 }
 function renderTextFonts() {
@@ -218,7 +226,23 @@ function bindText() {
     const b = e.target.closest('[data-txt-color]'); if (!b) return;
     txtW().color = b.dataset.txtColor; $$('[data-txt-color]').forEach((x) => x.classList.toggle('on', x === b)); changed();
   });
-  $$('[data-txt-pos]').forEach((b) => b.addEventListener('click', () => { txtW().pos = b.dataset.txtPos; $$('[data-txt-pos]').forEach((x) => x.classList.toggle('on', x === b)); changed(); }));
+  // grille 3 × 3 : on touche l'endroit voulu (le réglage fin repart de zéro)
+  $('#txt-grid').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-txt-cell]'); if (!b) return;
+    const [pos, h] = b.dataset.txtCell.split('-');
+    Object.assign(txtW(), { pos, h, dx: 0, dy: 0 });
+    renderTextTools(); changed();
+  });
+  // flèches : réglage fin
+  $('#txt-fine').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-txt-mv]');
+    if (e.target.closest('#txt-fine-reset')) { Object.assign(txtW(), { dx: 0, dy: 0 }); renderTextTools(); changed(); return; }
+    if (!b) return;
+    const s = txtW(), [ax, ay] = b.dataset.txtMv.split(',').map(Number);
+    const cl = (v) => Math.round(Math.max(-0.45, Math.min(0.45, v)) * 100) / 100;
+    s.dx = cl((s.dx || 0) + ax * TXT_STEP); s.dy = cl((s.dy || 0) + ay * TXT_STEP);
+    renderTextTools(); changed();
+  });
   $$('[data-txt-size]').forEach((b) => b.addEventListener('click', () => { txtW().size = b.dataset.txtSize; $$('[data-txt-size]').forEach((x) => x.classList.toggle('on', x === b)); changed(); }));
   // toucher une photo de l'aperçu : on modifie son texte à elle ; la retoucher : retour à toutes les photos
   $('#txt-preview').addEventListener('click', (e) => {
@@ -235,7 +259,7 @@ function bindText() {
 }
 // résumé des textes personnalisés (récap, fiche client)
 function txtCustomList(photos) {
-  return photos.filter((p) => p.txt).map((p) => ({ photo: p.name, text: p.txt.text.trim(), font: txtFont(p.txt).name, color: p.txt.color, pos: p.txt.pos, size: p.txt.size }));
+  return photos.filter((p) => p.txt).map((p) => ({ photo: p.name, text: p.txt.text.trim(), font: txtFont(p.txt).name, color: p.txt.color, pos: p.txt.pos, h: p.txt.h || 'c', dx: p.txt.dx || 0, dy: p.txt.dy || 0, size: p.txt.size }));
 }
 
 // vignette de la photo finale (fond vert + texte), mise en cache tant que rien ne change

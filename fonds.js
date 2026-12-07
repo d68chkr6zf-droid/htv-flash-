@@ -992,7 +992,7 @@ function bindViewerBg() {
 function txtFromClient(c, name) {
   const t = (c.texteParPhoto || []).find((x) => x.photo === name) || c.texte;
   const f = t && TXT_FONTS.find((x) => x.name === t.font);
-  return { text: (t && t.text) || '', font: f ? f.id : '', color: (t && t.color) || 'theme', pos: (t && t.pos) || 'bas', size: (t && t.size) || 'M' };
+  return { text: (t && t.text) || '', font: f ? f.id : '', color: (t && t.color) || 'theme', pos: (t && t.pos) || 'bas', h: (t && t.h) || 'c', dx: (t && t.dx) || 0, dy: (t && t.dy) || 0, size: (t && t.size) || 'M' };
 }
 // fiche client : refait la photo finale dans le dossier à partir de l'original sur fond vert
 async function saveDetailEdit(p) {
@@ -1015,7 +1015,7 @@ async function saveDetailEdit(p) {
     c.fondParPhoto = { ...(c.fondParPhoto || {}), [p.src.name]: p.edit.bg };
     const t = p.edit.txt;
     c.texteParPhoto = [...(c.texteParPhoto || []).filter((x) => x.photo !== p.src.name),
-      { photo: p.src.name, text: t.text.trim(), font: txtFont(t).name, color: t.color, pos: t.pos, size: t.size }];
+      { photo: p.src.name, text: t.text.trim(), font: txtFont(t).name, color: t.color, pos: t.pos, h: t.h || 'c', dx: t.dx || 0, dy: t.dy || 0, size: t.size }];
     c.thumbFinal = false;
     await db.putClient(c);
     syncClientFile(c);
