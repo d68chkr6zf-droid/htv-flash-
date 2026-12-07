@@ -244,15 +244,18 @@ function bgScreenStats(pd, W, H) {
   const med = (k) => { const a = pts.map((q) => q[k]).sort((u, v) => u - v); return a[a.length >> 1]; };
   const mr = med(0), mg = med(1);
   const d = pts.map((q) => Math.hypot(q[0] - mr, q[1] - mg)).sort((u, v) => u - v);
-  const t1 = Math.max(0.025, d[Math.floor(d.length * 0.98)]); // 98 % du fond sera retiré à coup sûr
+  const t1 = Math.max(0.02, d[Math.floor(d.length * 0.97)]); // teinte du fond, tolérance serrée
+  // luminosité du fond (vert clair) : un vert nettement plus sombre (pull, sapin…) n'est pas du fond
+  const L = pts.map((q) => q[2] + q[3] + q[4]).sort((u, v) => u - v);
+  const lMed = L[L.length >> 1];
   // vert « propre » : la couleur médiane du fond, partout la même (sans plis ni ombres)
-  return { mr, mg, t1, t2: t1 + Math.max(0.06, t1 * 1.1), clean: [med(2), med(3), med(4)] };
+  return { mr, mg, t1, t2: t1 + Math.max(0.035, t1 * 0.6), lFull: lMed * 0.8, lKeep: lMed * 0.68, clean: [med(2), med(3), med(4)] };
 }
 // détourage « correction auto » : distance à la couleur du fond, sans tenir compte de la luminosité (plis, ombres)
 function bgKeyAuto(photo, scene, W, H, y0, y1, st, alpha) {
   const p = photo.data, s = scene ? scene.data : null;
-  const { mr, mg, t1, t2 } = st;
-  const spill = t2 * 1.8;
+  const { mr, mg, t1, t2, lFull, lKeep } = st;
+  const spill = t2 * 1.4;
   // 1) transparence de chaque pixel (1 = fond vert)
   const A = new Float32Array(W * H);
   for (let y = y0; y < y1; y++) {
@@ -264,11 +267,12 @@ function bgKeyAuto(photo, scene, W, H, y0, y1, st, alpha) {
       const sum = r + g + b;
       const d = Math.hypot(r / sum - mr, g / sum - mg);
       if (d >= spill) continue; // vert d'un vêtement, loin du vert du fond : on n'y touche pas
-      let a = d <= t1 ? 1 : d >= t2 ? 0 : (t2 - d) / (t2 - t1);
-      const bright = (g - 12) / 20; // les plis sombres restent du fond
-      if (bright < 1) a *= bright < 0 ? 0 : bright;
+      // plus sombre que le vert clair du fond : vêtement ou objet vert, on le garde tel quel
+      const lf = sum >= lFull ? 1 : sum <= lKeep ? 0 : (sum - lKeep) / (lFull - lKeep);
+      if (lf <= 0) continue;
+      const a = (d <= t1 ? 1 : d >= t2 ? 0 : (t2 - d) / (t2 - t1)) * lf;
       A[j] = a;
-      p[i + 1] = m + (g - m) * (d < t2 ? 0.1 : 0.45); // enlève le reflet vert sur les personnes
+      p[i + 1] = g - (g - m) * (d < t2 ? 0.9 : 0.55) * lf; // enlève le reflet vert sur les bords des personnes
     }
   }
   // 2) nettoyage : les traits fins restés opaques (plis, coutures du tissu) disparaissent, les personnes restent
