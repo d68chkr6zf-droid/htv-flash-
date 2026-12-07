@@ -170,6 +170,7 @@
               <div class="bg-col"><span class="bg-label">🧱 Mur</span><div class="bg-opts" id="bg-walls"></div></div>
               <div class="bg-col"><span class="bg-label">🟫 Sol</span><div class="bg-opts" id="bg-floors"></div></div>
             </div>
+            <button type="button" class="chip bg-auto" id="bg-auto">✨ Correction auto du vert (toutes les photos)</button>
             <label class="bg-fine" id="bg-fine" hidden><span class="small">Jonction mur / sol</span><input type="range" id="bg-seam" min="0" max="100" step="1"></label>
           </div>
           <div class="photo-grid selectable" id="form-grid"></div>
@@ -483,7 +484,7 @@
     <button class="icon-btn viewer-nav next" id="viewer-next" aria-label="Suivante">›</button>
     <div class="viewer-bg" id="viewer-bg" hidden>
       <div class="vbg-head"><b id="vbg-title">Fond de cette photo</b>
-        <button type="button" class="chip" id="vbg-same">↺ Comme les autres photos</button></div>
+        <span class="vbg-head-btns"><button type="button" class="chip vbg-auto" id="vbg-auto" hidden>✨ Correction auto du vert</button><button type="button" class="chip" id="vbg-same">↺ Comme les autres photos</button></span></div>
         <div class="vbg-move" id="vbg-move" hidden><span>🧍 Personnes</span>
           <button type="button" data-mv="l" aria-label="À gauche">◀</button><button type="button" data-mv="u" aria-label="Plus haut">▲</button><button type="button" data-mv="d" aria-label="Plus bas">▼</button><button type="button" data-mv="r" aria-label="À droite">▶</button>
           <button type="button" data-mv="out" aria-label="Plus petit">−</button><button type="button" data-mv="in" aria-label="Plus grand">+</button>
