@@ -167,8 +167,10 @@
             <button type="button" class="btn btn-ghost" id="bg-lib-ask" hidden>📚 Ouvrir la bibliothèque d'images (autorisation Chrome)</button>
             <div class="bg-row" id="bg-scenes-row" hidden><span class="bg-label">Décor</span><div class="bg-opts" id="bg-scenes"></div></div>
             <div class="bg-cols">
-              <div class="bg-col"><span class="bg-label">🧱 Mur</span><div class="bg-opts" id="bg-walls"></div></div>
-              <div class="bg-col"><span class="bg-label">🟫 Sol</span><div class="bg-opts" id="bg-floors"></div></div>
+              <div class="bg-col"><span class="bg-label">🧱 Mur</span><div class="bg-opts" id="bg-walls"></div>
+                <label class="bg-lum" id="bg-lum-wall-row">🌑<input type="range" min="-50" max="50" step="5" data-bg-lum="wLum" aria-label="Luminosité du mur">☀️<output>0</output></label></div>
+              <div class="bg-col"><span class="bg-label">🟫 Sol</span><div class="bg-opts" id="bg-floors"></div>
+                <label class="bg-lum" id="bg-lum-floor-row">🌑<input type="range" min="-50" max="50" step="5" data-bg-lum="fLum" aria-label="Luminosité du sol">☀️<output>0</output></label></div>
             </div>
             <button type="button" class="chip bg-auto" id="bg-auto">✨ Correction auto du vert (toutes les photos)</button>
             <label class="bg-fine" id="bg-fine" hidden><span class="small">Jonction mur / sol</span><input type="range" id="bg-seam" min="0" max="100" step="1"></label>
@@ -492,7 +494,10 @@
           <button type="button" class="chip" data-mv="reset" id="vbg-move-reset">↺ Place d'origine</button>
           <label class="vbg-seam" id="vbg-seam-row" hidden><span>Jonction</span><input type="range" id="vbg-seam" min="0" max="100" step="1"><button type="button" class="chip" id="vbg-seam-reset" hidden>↺ Jonction générale</button></label>
         </div>
-      <div class="vbg-rows"><div><span>🧱 Mur</span><div class="vbg-opts" id="vbg-walls"></div></div><div><span>🟫 Sol</span><div class="vbg-opts" id="vbg-floors"></div></div></div>
+      <div class="vbg-rows">
+        <div><span>🧱 Mur</span><label class="vbg-lum" id="vbg-lum-w-row">🌑<input type="range" id="vbg-lum-w" min="-50" max="50" step="5" data-vbg-lum="ownWLum" aria-label="Luminosité du mur">☀️<output id="vbg-lum-w-out">0</output></label><div class="vbg-opts" id="vbg-walls"></div></div>
+        <div><span>🟫 Sol</span><label class="vbg-lum" id="vbg-lum-f-row">🌑<input type="range" id="vbg-lum-f" min="-50" max="50" step="5" data-vbg-lum="ownFLum" aria-label="Luminosité du sol">☀️<output id="vbg-lum-f-out">0</output></label><div class="vbg-opts" id="vbg-floors"></div></div>
+      </div>
       <div class="vbg-client" id="vbg-client" hidden><label>✏️ Texte <input type="text" id="vbg-text" maxlength="80" placeholder="Sans texte" autocomplete="off"></label><button type="button" class="btn btn-primary" id="vbg-save" disabled>💾 Enregistrer cette photo</button></div>
     </div>
     <div class="viewer-bar"><span id="viewer-name"></span><button class="btn btn-primary" id="viewer-toggle" hidden></button></div>

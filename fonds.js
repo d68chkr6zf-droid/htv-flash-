@@ -21,11 +21,11 @@ const bgKey = () => `${bgState.scene}|${bgState.wall}|${bgState.floor}|${bgSeam(
 // correction automatique du vert : pour toutes les photos (settings.bgAuto) ou réglée pour une photo (bg.auto)
 const bgAutoAll = () => Boolean(settings.bgAuto);
 const bgFor = (p) => (p && p.bg
-  ? { ...p.bg, seam: p.bg.ownSeam ?? bgSeam(), auto: p.bg.auto ?? bgAutoAll() }
-  : { wall: bgState.wall, floor: bgState.floor, scene: bgState.scene, seam: bgSeam(), auto: bgAutoAll() });
+  ? { ...p.bg, seam: p.bg.ownSeam ?? bgSeam(), auto: p.bg.auto ?? bgAutoAll(), wLum: p.bg.ownWLum ?? (bgState.wLum || 0), fLum: p.bg.ownFLum ?? (bgState.fLum || 0) }
+  : { wall: bgState.wall, floor: bgState.floor, scene: bgState.scene, seam: bgSeam(), auto: bgAutoAll(), wLum: bgState.wLum || 0, fLum: bgState.fLum || 0 });
 const bgAnyBoth = () => (bgState.wall && bgState.floor) || session.photos.some((p) => p.bg && p.bg.wall && p.bg.floor);
 const bgActiveFor = (p) => { const s = bgFor(p); return Boolean(s.wall || s.floor || s.scene || s.auto); };
-const bgKeyFor = (p) => { const s = bgFor(p); return `${s.scene}|${s.wall}|${s.floor}|${s.seam}|${bgTol()}|${JSON.stringify(s.move || '')}|${s.auto ? 'A' : ''}`; };
+const bgKeyFor = (p) => { const s = bgFor(p); return `${s.scene}|${s.wall}|${s.floor}|${s.seam}|${bgTol()}|${JSON.stringify(s.move || '')}|${s.auto ? 'A' : ''}|${s.wLum || 0}|${s.fLum || 0}`; };
 // déplacement des personnes sur le décor : { x, y } en fraction de la photo, s = échelle
 const bgMoved = (m) => Boolean(m && (m.x || m.y || (m.s && m.s !== 1)));
 const BG_SUB = { wall: 'murs', floor: 'sols', scene: 'decors' };
@@ -178,7 +178,23 @@ async function bgPreviewUrl(id) {
 }
 
 /* ---------- Incrustation ---------- */
-function bgDrawScene(ctx, W, H, wall, floor, seam = bgSeam()) {
+// image du mur ou du sol éclaircie / assombrie (lum de -50 à +50), gardée en mémoire
+const bgLumCache = new WeakMap();
+function bgLumImage(img, lum) {
+  if (!img || !lum) return img;
+  let m = bgLumCache.get(img);
+  if (!m) { m = new Map(); bgLumCache.set(img, m); }
+  if (m.has(lum)) return m.get(lum);
+  const c = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height });
+  const x = c.getContext('2d');
+  x.filter = `brightness(${1 + lum / 100})`;
+  x.drawImage(img, 0, 0);
+  m.set(lum, c);
+  return c;
+}
+function bgDrawScene(ctx, W, H, wall, floor, seam = bgSeam(), wLum = 0, fLum = 0) {
+  wall = bgLumImage(wall, wLum);
+  floor = bgLumImage(floor, fLum);
   // un seul fond choisi : il remplace tout le vert ; les deux : la jonction les partage
   const pct = wall && floor ? seam : wall ? 100 : 0;
   const seamY = Math.round((H * pct) / 100);
@@ -359,7 +375,7 @@ async function bgComposite(src, W, H, st = bgFor(null)) {
   }
   const sc = Object.assign(document.createElement('canvas'), { width: W, height: H });
   const sctx = sc.getContext('2d');
-  const seamY = bgDrawScene(sctx, W, H, wall, floor, st.seam);
+  const seamY = bgDrawScene(sctx, W, H, wall, floor, st.seam, st.wLum || 0, st.fLum || 0);
   const pd = ctx.getImageData(0, 0, W, H);
   const auto = st.auto ? bgScreenStats(pd, W, H) : null;
   if (bgMoved(st.move)) { // personnes déplacées / agrandies : détourées puis posées sur le décor
@@ -463,6 +479,8 @@ async function renderBgBar() {
   $('#bg-floors').innerHTML = await row(floors, 'floor');
   $('#bg-seam').value = bgSeam();
   bgAutoRender();
+  bgLumLabels();
+  $('#bg-lum-wall-row').hidden = !walls.length; $('#bg-lum-floor-row').hidden = !floors.length;
   $('#bg-fine').hidden = !bgAnyBoth();
 }
 function bindBgBar() {
@@ -491,6 +509,12 @@ function bindBgBar() {
     bgAutoRender();
     bgRefreshTiles();
   });
+  let tl;
+  $$('[data-bg-lum]').forEach((el) => el.addEventListener('input', (e) => {
+    bgState[e.target.dataset.bgLum] = Number(e.target.value);
+    bgLumLabels();
+    clearTimeout(tl); tl = setTimeout(bgRefreshTiles, 150);
+  }));
   $('#bg-seam').addEventListener('input', (e) => {
     settings.bgSeam = Number(e.target.value); saveSettings();
     clearTimeout(t); t = setTimeout(bgRefreshTiles, 120);
@@ -643,6 +667,10 @@ function bindBgSettings() {
 }
 
 /* ---------- Vue en grand : un fond différent pour cette photo (étape 2 et fiche client) ---------- */
+const bgLumTxt = (v) => (v > 0 ? `+${v}` : `${v}`);
+function bgLumLabels() {
+  $$('[data-bg-lum]').forEach((el) => { el.value = bgState[el.dataset.bgLum] || 0; const o = el.parentElement.querySelector('output'); if (o) o.textContent = bgLumTxt(Number(el.value)); });
+}
 function bgAutoRender() {
   const b = $('#bg-auto'); if (!b) return;
   b.classList.toggle('on', bgAutoAll());
@@ -690,6 +718,10 @@ async function renderViewerBg(p) {
   $('#vbg-same').hidden = inClient || !p.bg;
   $('#vbg-move').hidden = !(st.wall || st.floor);
   $('#vbg-seam-row').hidden = !(st.wall && st.floor);
+  const lumOf = (k) => (inClient ? (p.edit.bg[k === 'w' ? 'ownWLum' : 'ownFLum'] ?? 0) : bgFor(p)[k === 'w' ? 'wLum' : 'fLum']) || 0;
+  $('#vbg-lum-w').value = lumOf('w'); $('#vbg-lum-w-out').textContent = bgLumTxt(lumOf('w'));
+  $('#vbg-lum-f').value = lumOf('f'); $('#vbg-lum-f-out').textContent = bgLumTxt(lumOf('f'));
+  $('#vbg-lum-w-row').hidden = !st.wall; $('#vbg-lum-f-row').hidden = !st.floor;
   const au = inClient ? (p.edit.bg.auto ?? bgAutoAll()) : bgFor(p).auto;
   $('#vbg-auto').classList.toggle('on', Boolean(au));
   $('#vbg-auto').textContent = au ? '✨ Correction auto du vert : oui' : '✨ Correction auto du vert';
@@ -760,6 +792,23 @@ function bindViewerBg() {
     bgThumbFor(p).then((u) => { $$(`#form-grid img[data-pid="${p.id}"]`).forEach((el) => { el.src = u; }); }).catch(() => {});
     $$(`#form-grid .ph[data-pid="${p.id}"]`).forEach((t) => t.classList.toggle('own-bg', Boolean(p.bg)));
   });
+  let tlm = null;
+  $$('[data-vbg-lum]').forEach((el) => el.addEventListener('input', (e) => {
+    const p = viewer.list[viewer.idx];
+    if (!p) return;
+    const v = Number(e.target.value), key = e.target.dataset.vbgLum; // ownWLum / ownFLum
+    $(`#${e.target.id}-out`).textContent = bgLumTxt(v);
+    if (viewerInClient(p)) { p.edit.bg[key] = v; p.edit.dirty = true; $('#vbg-save').disabled = false; }
+    else p.bg = { ...bgFor(p), [key]: v };
+    clearTimeout(tlm);
+    tlm = setTimeout(() => {
+      showViewer();
+      if (!viewerInClient(p)) {
+        bgThumbFor(p).then((u) => { $$(`#form-grid img[data-pid="${p.id}"]`).forEach((im) => { im.src = u; }); }).catch(() => {});
+        $$(`#form-grid .ph[data-pid="${p.id}"]`).forEach((t) => t.classList.add('own-bg'));
+      }
+    }, 300);
+  }));
   let ts = null;
   $('#vbg-seam').addEventListener('input', (e) => {
     const p = viewer.list[viewer.idx];
@@ -798,7 +847,7 @@ function bindViewerBg() {
 function txtFromClient(c, name) {
   const t = (c.texteParPhoto || []).find((x) => x.photo === name) || c.texte;
   const f = t && TXT_FONTS.find((x) => x.name === t.font);
-  return { text: (t && t.text) || '', font: f ? f.id : '', color: (t && t.color) || 'blanc', pos: (t && t.pos) || 'bas', size: (t && t.size) || 'M' };
+  return { text: (t && t.text) || '', font: f ? f.id : '', color: (t && t.color) || 'theme', pos: (t && t.pos) || 'bas', size: (t && t.size) || 'M' };
 }
 // fiche client : refait la photo finale dans le dossier à partir de l'original sur fond vert
 async function saveDetailEdit(p) {

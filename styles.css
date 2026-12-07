@@ -712,3 +712,12 @@ summary { min-height: 48px; display: flex; align-items: center; font-weight: 600
 
 .cd-back-row { display: flex; justify-content: center; margin: 18px 0 8px; }
 .cd-back-row .btn { min-width: min(420px, 90vw); }
+
+/* luminosité du mur et du sol */
+.bg-lum, .vbg-lum { display: flex; align-items: center; gap: 8px; font-size: 1.05rem; }
+.bg-lum { margin-top: 8px; }
+.vbg-lum { display: inline-flex; margin-left: 12px; vertical-align: middle; width: min(300px, 60%); }
+.bg-lum input, .vbg-lum input { flex: 1; accent-color: var(--accent); height: 34px; min-width: 80px; }
+.bg-lum output, .vbg-lum output { min-width: 2.6em; text-align: right; font-weight: 700; font-size: .9rem; }
+
+.txt-color.theme { display: grid; place-items: center; font-size: 1.1rem; }

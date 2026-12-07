@@ -40,8 +40,19 @@ const TXT_COLORS = [
   { id: 'vert', c: '#1f8a4c', stroke: 'rgba(255,255,255,.85)' },
   { id: 'noir', c: '#151515', stroke: 'rgba(255,255,255,.85)' },
 ];
+// couleur du texte qui va avec chaque thème (choisie par défaut, ⭐ dans la palette)
+const TXT_THEME_COLOR = {
+  classique: '#e8c45a', clair: '#ffffff', hiver: '#dff1ff', printemps: '#ec6f9e', ete: '#ffb300', automne: '#e87b2a',
+  halloween: '#ff8c1a', noel: '#d7263d', 'nouvel-an': '#e6c878', 'saint-valentin': '#e91e63', paques: '#8e6bd6', mariage: '#b8925a',
+};
+function txtThemeColor() {
+  const c = TXT_THEME_COLOR[currentThemeId()] || '#ffffff';
+  const n = parseInt(c.slice(1), 16), lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  return { id: 'theme', c, stroke: lum > 0.6 ? 'rgba(0,0,0,.6)' : 'rgba(255,255,255,.85)' };
+}
+const txtColor = (id) => (id === 'theme' ? txtThemeColor() : TXT_COLORS.find((c) => c.id === id) || txtThemeColor());
 const TXT_SIZES = { S: 0.06, M: 0.085, L: 0.12 };
-const txtState = { text: '', font: '', color: 'blanc', pos: 'bas', size: 'M' };
+const txtState = { text: '', font: '', color: 'theme', pos: 'bas', size: 'M' };
 const txtActive = (s = txtState) => Boolean(s.text.trim());
 const txtFont = (s = txtState) => TXT_FONTS.find((f) => f.id === (s.font || TXT_THEME_FONT[currentThemeId()])) || TXT_FONTS[0];
 const txtKey = (s = txtState) => `${s.text}|${txtFont(s).id}|${s.color}|${s.pos}|${s.size}`;
@@ -52,7 +63,7 @@ let txtEdit = null; // id de la photo dont on modifie le texte (null = toutes le
 const txtEditPhoto = () => (txtEdit && session.photos.find((p) => p.id === txtEdit)) || null;
 const txtCur = () => txtFor(txtEditPhoto()); // réglages affichés dans les outils
 const txtW = () => { const p = txtEditPhoto(); if (!p) return txtState; if (!p.txt) p.txt = { ...txtState }; return p.txt; }; // réglages à modifier
-function txtReset() { Object.assign(txtState, { text: '', font: '', color: 'blanc', pos: 'bas', size: 'M' }); txtEdit = null; session.photos.forEach((p) => { delete p.txt; }); }
+function txtReset() { Object.assign(txtState, { text: '', font: '', color: 'theme', pos: 'bas', size: 'M' }); txtEdit = null; session.photos.forEach((p) => { delete p.txt; }); }
 
 let txtFontsReady = null;
 function txtLoadFonts() {
@@ -84,7 +95,7 @@ function txtLines(ctx, text, maxW) {
 function txtDraw(ctx, W, H, s = txtState) {
   if (!txtActive(s)) return;
   const f = txtFont(s);
-  const col = TXT_COLORS.find((c) => c.id === s.color) || TXT_COLORS[0];
+  const col = txtColor(s.color);
   const base = Math.min(W, H * 1.5);
   let size = base * (TXT_SIZES[s.size] || TXT_SIZES.M);
   const text = s.text.trim().replace(/\{an\}/g, new Date().getFullYear());
@@ -152,7 +163,7 @@ function renderTextTools() {
   const ta = $('#txt-input');
   if (ta.value !== s.text) ta.value = s.text;
   renderTextFonts();
-  $('#txt-colors').innerHTML = TXT_COLORS.map((c) => `<button type="button" class="txt-color${s.color === c.id ? ' on' : ''}" data-txt-color="${c.id}" style="background:${c.c}" aria-label="${c.id}"></button>`).join('');
+  $('#txt-colors').innerHTML = [txtThemeColor(), ...TXT_COLORS].map((c) => `<button type="button" class="txt-color${s.color === c.id ? ' on' : ''}${c.id === 'theme' ? ' theme' : ''}" data-txt-color="${c.id}" style="background:${c.c}" aria-label="${c.id === 'theme' ? 'Couleur du thème' : c.id}">${c.id === 'theme' ? '⭐' : ''}</button>`).join('');
   $$('[data-txt-pos]').forEach((b) => b.classList.toggle('on', b.dataset.txtPos === s.pos));
   $$('[data-txt-size]').forEach((b) => b.classList.toggle('on', b.dataset.txtSize === s.size));
 }

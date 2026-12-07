@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.19.3';
+const APP_VERSION = '1.20.0';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1003,7 +1003,7 @@ async function startRedo() {
     for (const p of photos) {
       p.selected = true;
       const bg = (c.fondParPhoto || {})[p.name];
-      if (bg && (bg.wall || bg.floor || bg.scene)) p.bg = { ...bg };
+      if (bg && (bg.wall || bg.floor || bg.scene || bg.auto)) p.bg = { ...bg, ownWLum: bg.ownWLum ?? bg.wLum, ownFLum: bg.ownFLum ?? bg.fLum };
       const own = (c.texteParPhoto || []).find((t) => t.photo === p.name);
       if (own) p.txt = txtFromClient({ texteParPhoto: [own] }, p.name);
     }
@@ -1079,7 +1079,7 @@ function newSession({ keepPhotos = false } = {}) {
   wiz.printIds = new Set();
   wiz.printQty = {};
   txtReset();
-  bgState.wall = ''; bgState.floor = ''; bgState.scene = '';
+  bgState.wall = ''; bgState.floor = ''; bgState.scene = ''; bgState.wLum = 0; bgState.fLum = 0;
   session.photos.forEach((p) => { delete p.bg; });
   wiz.pendingSave = false;
   wiz.redo = null;
@@ -1637,7 +1637,7 @@ async function loadDetailPhotos(c, ask) {
     p.dir = e.dir;
     p.finalName = m ? e.fname : null;
     const sb = (c.fondParPhoto || {})[orig.fname] || {};
-    p.edit = { bg: { wall: '', floor: '', scene: '', ...sb, ownSeam: sb.ownSeam ?? sb.seam ?? bgSeam() }, txt: txtFromClient(c, orig.fname), dirty: false };
+    p.edit = { bg: { wall: '', floor: '', scene: '', ...sb, ownSeam: sb.ownSeam ?? sb.seam ?? bgSeam(), ownWLum: sb.ownWLum ?? sb.wLum ?? 0, ownFLum: sb.ownFLum ?? sb.fLum ?? 0 }, txt: txtFromClient(c, orig.fname), dirty: false };
   });
   if (!detailPhotos.length) { empty.hidden = false; empty.textContent = 'Aucune photo dans ce dossier.'; }
   const frag = document.createDocumentFragment();
