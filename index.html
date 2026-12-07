@@ -47,7 +47,7 @@
       <h2 class="section-label">Accès direct</h2>
       <div class="home-grid">
         <button class="tile" data-wiz="1"><span class="tile-num">1</span><span class="tile-emoji">💾</span><span class="tile-label">Importer la microSD</span></button>
-        <button class="tile" data-wiz="3"><span class="tile-num">2</span><span class="tile-emoji">📝</span><span class="tile-label">Fiche client</span></button>
+        <button class="tile" data-go="fiches"><span class="tile-num">2</span><span class="tile-emoji">📝</span><span class="tile-label">Fiche client</span></button>
         <button class="tile" data-go="clients"><span class="tile-num">3</span><span class="tile-emoji">📁</span><span class="tile-label">Photos clients</span></button>
         <button class="tile" data-go="payment"><span class="tile-num">4</span><span class="tile-emoji">💳</span><span class="tile-label">Paiement SumUp</span></button>
       </div>
@@ -263,6 +263,32 @@
       <div class="empty" id="clients-empty" hidden>Aucun client enregistré pour l'instant.</div>
     </section>
 
+    <!-- ===================== FICHES CLIENTS (modifier les coordonnées) ===================== -->
+    <section class="screen" id="screen-fiches" data-title="Fiches clients">
+      <p class="muted">Touchez un client pour corriger ses coordonnées (nom, prénom, e-mail, portable, droit à l'image).</p>
+      <div class="toolbar"><input class="search" id="fiche-search" type="search" placeholder="Rechercher un client…"></div>
+      <div class="client-list" id="fiche-list"></div>
+      <div class="empty" id="fiches-empty" hidden>Aucun client enregistré pour l'instant.</div>
+    </section>
+    <section class="screen" id="screen-fiche" data-title="Modifier la fiche">
+      <form class="card form-fields fiche-form" id="fiche-form" autocomplete="off" novalidate>
+        <div class="field-row">
+          <label class="field"><span>Nom *</span><input name="nom" required autocapitalize="characters"></label>
+          <label class="field"><span>Prénom *</span><input name="prenom" required autocapitalize="words"></label>
+        </div>
+        <label class="field"><span>E-mail *</span><input name="email" type="email" inputmode="email" required></label>
+        <label class="field"><span>N° de portable *</span><input name="tel" type="tel" inputmode="tel" required></label>
+        <div class="field"><span>Droit à l'image</span>
+          <div class="segmented fiche-consent" id="fiche-consent"><button type="button" data-fc="yes">👍 Accepté</button><button type="button" data-fc="no">🙅 Refusé</button></div>
+        </div>
+        <p class="muted small" id="fiche-info"></p>
+      </form>
+      <div class="row-2 bottom-actions">
+        <button class="btn btn-lg btn-ghost" id="fiche-cancel">← Retour sans changer</button>
+        <button class="btn btn-lg btn-primary" id="fiche-save">💾 Enregistrer les modifications</button>
+      </div>
+    </section>
+
     <!-- ===================== DÉTAIL CLIENT ===================== -->
     <section class="screen" id="screen-client" data-title="Client">
       <div class="card client-head">
@@ -272,6 +298,7 @@
           <div class="badges" id="cd-badges"></div>
         </div>
         <div class="client-head-actions">
+          <button class="btn btn-ghost" id="cd-edit">✏️ Modifier la fiche</button>
           <button class="btn btn-ghost" id="cd-retouch"></button>
           <button class="btn btn-primary" id="cd-pay">💳 Paiement</button>
         </div>

@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.21.3';
+const APP_VERSION = '1.22.0';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -303,6 +303,8 @@ function route() {
   if (name === 'wizard') showStep(Number(arg) || 1);
   if (name === 'clients') renderClients();
   if (name === 'client') renderClientDetail(arg);
+  if (name === 'fiches') renderFiches();
+  if (name === 'fiche') renderFiche(arg);
   if (name === 'payment') mountPay('direct');
   if (name === 'settings') renderSettings();
   if (name === 'home') renderHome();
@@ -1564,6 +1566,65 @@ function badges(c) {
   ].join('');
 }
 
+// ---------- Fiches clients : corriger les coordonnées ----------
+async function renderFiches() {
+  const q = $('#fiche-search').value.trim().toLowerCase();
+  let list = (await db.clients()).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  if (q) list = list.filter((c) => `${c.nom} ${c.prenom} ${c.email} ${c.tel}`.toLowerCase().includes(q));
+  $('#fiches-empty').hidden = list.length > 0;
+  $('#fiche-list').innerHTML = list.map((c) => `
+    <button class="client-item" data-fid="${c.id}">
+      <span class="client-thumb">${c.thumbData ? `<img src="${c.thumbData}" alt="">` : '👤'}</span>
+      <span class="client-info">
+        <b>${esc(c.prenom)} ${esc(c.nom)}</b>
+        <span class="muted small">${esc(c.email)} · ${esc(c.tel)}</span>
+        <span class="muted small">${new Date(c.createdAt).toLocaleDateString('fr-FR')} · Droit à l'image ${c.consent ? '✓' : '✗'}</span>
+      </span>
+      <span class="fiche-edit-ico">✏️</span>
+    </button>`).join('');
+}
+let ficheId = null, ficheConsent = null;
+async function renderFiche(id) {
+  const c = await db.client(id);
+  if (!c) { go('fiches'); return; }
+  ficheId = id;
+  const f = $('#fiche-form');
+  f.nom.value = c.nom; f.prenom.value = c.prenom; f.email.value = c.email; f.tel.value = c.tel;
+  $$('input', f).forEach((i) => i.classList.remove('invalid'));
+  ficheConsent = c.consent ? 'yes' : 'no';
+  $$('[data-fc]').forEach((b) => b.classList.toggle('on', b.dataset.fc === ficheConsent));
+  $('#screen-title').textContent = `Fiche de ${c.prenom} ${c.nom}`;
+  $('#fiche-info').textContent = `Fiche du ${new Date(c.createdAt).toLocaleDateString('fr-FR')} · dossier ${c.folder} (le nom du dossier ne change pas)`;
+}
+async function saveFiche() {
+  const c = await db.client(ficheId);
+  if (!c) return;
+  const f = $('#fiche-form');
+  const d = {
+    nom: f.nom.value.trim().toUpperCase(),
+    prenom: f.prenom.value.trim().toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (m, sep, ch) => sep + ch.toUpperCase()),
+    email: f.email.value.trim().toLowerCase(),
+    tel: f.tel.value.trim(),
+  };
+  const bad = [];
+  if (!d.nom) bad.push('nom');
+  if (!d.prenom) bad.push('prenom');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(d.email)) bad.push('email');
+  if (d.tel.replace(/\D/g, '').length < 10) bad.push('tel');
+  $$('input', f).forEach((i) => i.classList.toggle('invalid', bad.includes(i.name)));
+  if (bad.length) { f[bad[0]].focus(); toast('Vérifiez les champs en rouge'); return; }
+  const consent = ficheConsent === 'yes';
+  Object.assign(c, d);
+  if (consent !== c.consent) { c.consent = consent; c.consentText = consent ? settings.consentText : ''; }
+  c.editedAt = new Date().toISOString();
+  await db.putClient(c);
+  // fiche-client.txt et client.json du dossier du client
+  let ok = false;
+  try { const dir = await clientDir(c, true); if (dir) { await writeClientFiles(c, dir); ok = true; } } catch (e) { console.warn(e); }
+  toast(ok ? 'Fiche enregistrée (et mise à jour dans le dossier du client)' : "Fiche enregistrée dans l'appli (dossier du client non disponible)");
+  history.back();
+}
+
 let detailId = null;
 let detailPhotos = [];
 async function renderClientDetail(id) {
@@ -1889,6 +1950,15 @@ function bind() {
     if (e.key === 'ArrowRight') $('#viewer-next').click();
     if (e.key === 'ArrowLeft') $('#viewer-prev').click();
   });
+
+  // Fiches clients
+  $('#fiche-search').addEventListener('input', renderFiches);
+  $('#fiche-list').addEventListener('click', (e) => { const b = e.target.closest('[data-fid]'); if (b) go(`fiche/${b.dataset.fid}`); });
+  $('#fiche-consent').addEventListener('click', (e) => { const b = e.target.closest('[data-fc]'); if (!b) return; ficheConsent = b.dataset.fc; $$('[data-fc]').forEach((x) => x.classList.toggle('on', x === b)); });
+  $('#fiche-cancel').addEventListener('click', () => history.back());
+  $('#fiche-save').addEventListener('click', saveFiche);
+  $('#fiche-form').addEventListener('input', (e) => e.target.classList.remove('invalid'));
+  $('#cd-edit').addEventListener('click', () => go(`fiche/${detailId}`));
 
   // Clients
   $('#client-search').addEventListener('input', renderClients);
