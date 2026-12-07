@@ -750,3 +750,9 @@ summary { min-height: 48px; display: flex; align-items: center; font-weight: 600
 .txt-preview { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; max-height: calc(100vh - 230px); padding: 4px; }
 .txt-prev-item canvas { width: 100%; display: block; }
 .txt-preview .txt-prev { max-height: calc(100vh - 300px); }
+
+/* photo au premier plan (touchée) au-dessus de la boîte à outils */
+.viewer.with-bg #viewer-img { position: relative; z-index: 1; cursor: zoom-in; transition: max-height .2s, margin-top .2s; }
+.viewer-bg { z-index: 2; }
+.viewer.with-bg.img-front #viewer-img, .viewer.with-bg.with-edit.img-front #viewer-img { z-index: 3; max-height: 80vh; margin-top: 0; cursor: zoom-out; box-shadow: 0 10px 40px rgba(0,0,0,.7); }
+.viewer.img-front .viewer-bg { opacity: .55; }

@@ -844,7 +844,7 @@ function detailProxy(p) {
 const viewerInClient = (p) => Boolean(p && p.src && viewer.list === detailPhotos);
 async function renderViewerBg(p) {
   const box = $('#viewer-bg');
-  const hide = () => { box.hidden = true; $('#viewer').classList.remove('with-bg', 'with-edit'); };
+  const hide = () => { box.hidden = true; $('#viewer').classList.remove('with-bg', 'with-edit', 'img-front'); };
   const inWizard = viewer.selectable && current === 'wizard' && wiz.step === 2;
   const inClient = viewerInClient(p);
   if (!inWizard && !inClient) return hide();

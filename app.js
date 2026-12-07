@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.21.2';
+const APP_VERSION = '1.21.3';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1873,6 +1873,9 @@ function bind() {
   $('#viewer-prev').addEventListener('click', () => { viewer.idx = (viewer.idx - 1 + viewer.list.length) % viewer.list.length; showViewer(); });
   $('#viewer-next').addEventListener('click', () => { viewer.idx = (viewer.idx + 1) % viewer.list.length; showViewer(); });
   $('#viewer-toggle').addEventListener('click', () => { const p = viewer.list[viewer.idx]; p.selected = !p.selected; showViewer(); updateSelCount(); });
+  // fond et texte : toucher la photo la passe au premier plan (en grand), toucher la boîte à outils la remet devant
+  $('#viewer-img').addEventListener('click', () => { if ($('#viewer').classList.contains('with-bg')) $('#viewer').classList.toggle('img-front'); });
+  $('#viewer-bg').addEventListener('pointerdown', () => $('#viewer').classList.remove('img-front'), true);
   let sx = null;
   $('#viewer').addEventListener('pointerdown', (e) => { sx = e.clientX; });
   $('#viewer').addEventListener('pointerup', (e) => {
