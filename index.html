@@ -48,7 +48,7 @@
       <div class="home-grid">
         <button class="tile" data-wiz="1"><span class="tile-num">1</span><span class="tile-emoji">💾</span><span class="tile-label">Importer la microSD</span></button>
         <button class="tile" data-wiz="3"><span class="tile-num">2</span><span class="tile-emoji">📝</span><span class="tile-label">Fiche client</span></button>
-        <button class="tile" data-go="clients"><span class="tile-num">3</span><span class="tile-emoji">📁</span><span class="tile-label">Photos à retoucher</span></button>
+        <button class="tile" data-go="clients"><span class="tile-num">3</span><span class="tile-emoji">📁</span><span class="tile-label">Photos clients</span></button>
         <button class="tile" data-go="payment"><span class="tile-num">4</span><span class="tile-emoji">💳</span><span class="tile-label">Paiement SumUp</span></button>
       </div>
       <div class="home-wipe"><span class="home-tt" hidden><img src="icons/telethon.svg" alt="Téléthon"></span><button class="btn btn-lg btn-ghost" id="btn-home-wipe">🗑️ Effacer la carte</button><span class="home-tt" hidden><img src="icons/telethon.svg" alt="Téléthon"></span></div>
@@ -238,7 +238,7 @@
     </section>
 
     <!-- ===================== 3. CLIENTS / RETOUCHE ===================== -->
-    <section class="screen" id="screen-clients" data-title="Photos à retoucher">
+    <section class="screen" id="screen-clients" data-title="Photos clients">
       <div class="card folder-card">
         <div><b>Dossier des clients</b><div class="muted small folder-name">Aucun dossier choisi</div></div>
         <button class="btn btn-ghost choose-root">Choisir…</button>
@@ -282,6 +282,7 @@
         <button class="btn btn-lg btn-ghost" id="cd-redo" hidden>🔁 Refaire les photos (fonds et texte)</button>
         <button class="btn btn-lg btn-ghost danger" id="cd-delete">🗑️ Supprimer le client (code)</button>
       </div>
+      <div class="cd-back-row"><button class="btn btn-lg btn-ghost" id="cd-back">← Retour aux photos clients</button></div>
     </section>
 
     <!-- ===================== 4. PAIEMENT (accès direct) ===================== -->

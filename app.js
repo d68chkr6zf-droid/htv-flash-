@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.19.1';
+const APP_VERSION = '1.19.3';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -968,7 +968,7 @@ async function wizNext() {
   }
   if (s === 7) {
     const c = wiz.savedId && (await db.client(wiz.savedId));
-    if (c && !c.paid) toast('Paiement à faire plus tard : retrouvez-le dans « Photos à retoucher ».', 3500);
+    if (c && !c.paid) toast('Paiement à faire plus tard : retrouvez-le dans « Photos clients ».', 3500);
   }
   go('wizard', s + 1);
 }
@@ -1919,6 +1919,7 @@ function bind() {
   });
   $('#cd-print').addEventListener('click', reprintClient);
   $('#cd-redo').addEventListener('click', startRedo);
+  $('#cd-back').addEventListener('click', () => go('clients'));
   $('#wiz-redo-print').addEventListener('click', () => { if (wiz.redo && wiz.step === 3) redoSave(true); });
   $('#cd-add').addEventListener('click', async () => {
     const c = await db.client(detailId);

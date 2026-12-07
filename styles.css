@@ -709,3 +709,6 @@ summary { min-height: 48px; display: flex; align-items: center; font-weight: 600
 .chip.bg-auto.on, .chip.vbg-auto.on { background: var(--accent); color: #111; font-weight: 700; }
 .bg-auto { margin: 10px 0 2px; }
 .vbg-head-btns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+
+.cd-back-row { display: flex; justify-content: center; margin: 18px 0 8px; }
+.cd-back-row .btn { min-width: min(420px, 90vw); }
