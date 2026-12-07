@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-const APP_VERSION = '1.22.0';
+const APP_VERSION = '1.22.1';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1787,6 +1787,14 @@ function exportCSV(clients) {
 function renderHome() {
   // Téléthon activé dans les Réglages : son logo de part et d'autre du bouton « Effacer la carte »
   $$('.home-tt').forEach((el) => { el.hidden = settings.eventActive !== 'telethon'; });
+  // Téléthon : somme des dons des clients payés
+  $('#home-total').hidden = settings.eventActive !== 'telethon';
+  if (settings.eventActive === 'telethon') {
+    db.clients().then((list) => {
+      const sum = list.filter((c) => c.paid && c.event === 'telethon').reduce((n, c) => n + (Number(c.donation) || 0), 0);
+      $('#home-total-amount').textContent = euro(sum);
+    }).catch(() => {});
+  }
   $('#steps-preview').innerHTML = STEPS.map((s, i) => `<span>${i + 1}. ${esc(s)}</span>`).join('');
 }
 
