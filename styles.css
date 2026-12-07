@@ -733,3 +733,14 @@ summary { min-height: 48px; display: flex; align-items: center; font-weight: 600
 .txt-fine button { border-radius: 10px; border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.06); color: inherit; font-size: 1.05rem; cursor: pointer; }
 .txt-fine button:active { background: var(--accent); color: #111; }
 .txt-fine #txt-fine-reset:disabled { opacity: .35; }
+
+/* fiche client : couleur et position du texte */
+.vbg-client { flex-wrap: wrap; }
+.vbg-client label { min-width: 280px; }
+.vbg-txt-opts { flex-basis: 100%; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.vbg-txt-lbl { font-size: 1.2rem; }
+.vbg-colors { display: flex; gap: 6px; }
+.vbg-colors .txt-color { width: 40px; height: 40px; }
+.txt-grid.vbg-grid { width: 120px; }
+.txt-grid.vbg-grid button { min-height: 26px; }
+.txt-fine.vbg-tfine { grid-template-columns: repeat(3, 38px); grid-auto-rows: 30px; gap: 3px; }

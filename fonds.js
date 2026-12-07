@@ -878,6 +878,10 @@ async function renderViewerBg(p) {
   $('#vbg-client').hidden = !inClient;
   if (inClient) {
     if ($('#vbg-text').value !== p.edit.txt.text) $('#vbg-text').value = p.edit.txt.text;
+    const t = p.edit.txt;
+    $('#vbg-colors').innerHTML = [txtThemeColor(), ...TXT_COLORS].map((c) => `<button type="button" class="txt-color${t.color === c.id ? ' on' : ''}${c.id === 'theme' ? ' theme' : ''}" data-vcolor="${c.id}" style="background:${c.c}" aria-label="${c.id === 'theme' ? 'Couleur du thème' : c.id}">${c.id === 'theme' ? '⭐' : ''}</button>`).join('');
+    $$('[data-vcell]').forEach((b) => b.classList.toggle('on', b.dataset.vcell === `${t.pos}-${t.h || 'c'}`));
+    $('#vbg-tfine-reset').disabled = !(t.dx || t.dy);
     $('#vbg-save').disabled = !p.edit.dirty;
   }
 }
@@ -887,6 +891,21 @@ function bindViewerBg() {
     if (!p) return;
     const inClient = viewerInClient(p);
     if (e.target.closest('#vbg-save')) { if (inClient) await saveDetailEdit(p); return; }
+    // fiche client : couleur et position du texte
+    const vc = e.target.closest('[data-vcolor]'), vcell = e.target.closest('[data-vcell]'), vmv = e.target.closest('[data-vtmv]');
+    if (inClient && (vc || vcell || vmv || e.target.closest('#vbg-tfine-reset'))) {
+      const t = p.edit.txt;
+      if (vc) t.color = vc.dataset.vcolor;
+      else if (vcell) { const [pos, h] = vcell.dataset.vcell.split('-'); Object.assign(t, { pos, h, dx: 0, dy: 0 }); }
+      else if (vmv) {
+        const [ax, ay] = vmv.dataset.vtmv.split(',').map(Number);
+        const cl = (v) => Math.round(Math.max(-0.45, Math.min(0.45, v)) * 100) / 100;
+        t.dx = cl((t.dx || 0) + ax * TXT_STEP); t.dy = cl((t.dy || 0) + ay * TXT_STEP);
+      } else Object.assign(t, { dx: 0, dy: 0 });
+      p.edit.dirty = true;
+      showViewer();
+      return;
+    }
     const mv = e.target.closest('[data-mv]');
     if (e.target.closest('#vbg-auto')) {
       if (inClient) { p.edit.bg.auto = !(p.edit.bg.auto ?? bgAutoAll()); p.edit.dirty = true; $('#vbg-save').disabled = false; }
