@@ -744,3 +744,9 @@ summary { min-height: 48px; display: flex; align-items: center; font-weight: 600
 .txt-grid.vbg-grid { width: 120px; }
 .txt-grid.vbg-grid button { min-height: 26px; }
 .txt-fine.vbg-tfine { grid-template-columns: repeat(3, 38px); grid-auto-rows: 30px; gap: 3px; }
+
+/* étape 3 : aperçu plus grand et aéré (les photos occupent toute la largeur, même seules) */
+@media (min-width: 901px) { .txt-layout { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); } }
+.txt-preview { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; max-height: calc(100vh - 230px); padding: 4px; }
+.txt-prev-item canvas { width: 100%; display: block; }
+.txt-preview .txt-prev { max-height: calc(100vh - 300px); }
