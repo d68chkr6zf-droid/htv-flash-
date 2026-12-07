@@ -249,36 +249,177 @@ function bgScreenStats(pd, W, H) {
   const L = pts.map((q) => q[2] + q[3] + q[4]).sort((u, v) => u - v);
   const lMed = L[L.length >> 1];
   // vert « propre » : la couleur médiane du fond, partout la même (sans plis ni ombres)
-  return { mr, mg, t1, t2: t1 + Math.max(0.035, t1 * 0.6), lFull: lMed * 0.8, lKeep: lMed * 0.68, clean: [med(2), med(3), med(4)] };
+  return { mr, mg, t1, t2: t1 + Math.max(0.035, t1 * 0.6), lMed, lFull: lMed * 0.8, lKeep: lMed * 0.68, lDark: lMed * 0.22, clean: [med(2), med(3), med(4)] };
 }
 // détourage « correction auto » : distance à la couleur du fond, sans tenir compte de la luminosité (plis, ombres)
 function bgKeyAuto(photo, scene, W, H, y0, y1, st, alpha) {
   const p = photo.data, s = scene ? scene.data : null;
-  const { mr, mg, t1, t2, lFull, lKeep } = st;
+  const { mr, mg, t1, t2, lMed } = st;
   const spill = t2 * 1.4;
+  const k = Math.max(1, Math.floor(Math.max(W, H) / 1200));
+  const w = Math.ceil(W / k), h = Math.ceil(H / k);
+  // 0) luminosité du fond vert, zone par zone (le fond est souvent plus sombre dans les coins ou au sol)
+  const bs = Math.max(8, Math.ceil(Math.max(W, H) / 40));
+  const gw = Math.ceil(W / bs), gh = Math.ceil(H / bs);
+  let Ref = new Float32Array(gw * gh);
+  {
+    const hist = new Uint32Array(gw * gh * 64), cnt = new Uint32Array(gw * gh);
+    const sp = Math.max(1, Math.floor(bs / 10));
+    for (let y = y0; y < y1; y += sp) for (let xx = 0; xx < W; xx += sp) {
+      const i = (y * W + xx) * 4, r = p[i], g = p[i + 1], b = p[i + 2];
+      if (g <= r || g <= b) continue;
+      const sum = r + g + b;
+      if (Math.hypot(r / sum - mr, g / sum - mg) > t1) continue;
+      const c = ((y / bs) | 0) * gw + ((xx / bs) | 0);
+      hist[c * 64 + Math.min(63, (sum / 12) | 0)]++; cnt[c]++;
+    }
+    const minN = Math.max(6, ((bs / sp) ** 2) * 0.08);
+    for (let c = 0; c < gw * gh; c++) {
+      if (cnt[c] < minN) continue;
+      let acc = 0; const lim = cnt[c] * 0.9;
+      for (let bn = 0; bn < 64; bn++) { acc += hist[c * 64 + bn]; if (acc >= lim) { Ref[c] = bn * 12 + 6; break; } }
+    }
+    // un vêtement vert peut remplir une zone entière : on garde la zone la plus claire des environs (≈ 15 % de l'image)
+    const M = new Float32Array(gw * gh), RR = 6;
+    for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+      let m = 0;
+      for (let yy = Math.max(0, y - RR); yy <= Math.min(gh - 1, y + RR); yy++) for (let xx = Math.max(0, x - RR); xx <= Math.min(gw - 1, x + RR); xx++) if (Ref[yy * gw + xx] > m) m = Ref[yy * gw + xx];
+      M[y * gw + x] = m;
+    }
+    // zones sans fond visible : valeur des voisines (sinon la valeur générale)
+    for (let it = 0; it < gw + gh; it++) {
+      let todo = 0;
+      for (let c = 0; c < gw * gh; c++) {
+        if (M[c]) continue;
+        const x = c % gw; let s = 0, n = 0;
+        for (const nb of [x > 0 ? c - 1 : -1, x < gw - 1 ? c + 1 : -1, c - gw, c + gw]) if (nb >= 0 && nb < gw * gh && M[nb] > 0) { s += M[nb]; n++; }
+        if (n) M[c] = -s / n; else todo++;
+      }
+      for (let c = 0; c < gw * gh; c++) if (M[c] < 0) M[c] = -M[c];
+      if (!todo) break;
+    }
+    for (let c = 0; c < gw * gh; c++) if (!M[c]) M[c] = lMed;
+    // adoucissement
+    for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+      let s = 0, n = 0;
+      for (let yy = Math.max(0, y - 1); yy <= Math.min(gh - 1, y + 1); yy++) for (let xx = Math.max(0, x - 1); xx <= Math.min(gw - 1, x + 1); xx++) { s += M[yy * gw + xx]; n++; }
+      Ref[y * gw + x] = s / n;
+    }
+  }
+  const refAt = (x, y) => { // lecture lissée
+    const fx = Math.min(gw - 1, Math.max(0, x / bs - 0.5)), fy = Math.min(gh - 1, Math.max(0, y / bs - 0.5));
+    const x0 = fx | 0, yb = fy | 0, x1 = Math.min(gw - 1, x0 + 1), yb1 = Math.min(gh - 1, yb + 1), tx = fx - x0, ty = fy - yb;
+    return (Ref[yb * gw + x0] * (1 - tx) + Ref[yb * gw + x1] * tx) * (1 - ty) + (Ref[yb1 * gw + x0] * (1 - tx) + Ref[yb1 * gw + x1] * tx) * ty;
+  };
+  const RefL = new Float32Array(w * h); // référence par case de la copie réduite
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) RefL[y * w + x] = refAt((x + 0.5) * k, (y + 0.5) * k);
   // 1) transparence de chaque pixel (1 = fond vert)
-  const A = new Float32Array(W * H);
+  //    A = sûr : le vert clair du fond ; B = possible : même teinte mais plus sombre (pli, ombre… ou pull vert)
+  const A = new Float32Array(W * H), B = new Uint8Array(W * H);
+  const Ls = new Float32Array(w * h), Ln = new Float32Array(w * h); // luminosité moyenne par case (copie réduite)
   for (let y = y0; y < y1; y++) {
     let i = y * W * 4, j = y * W;
+    const ry = ((y / k) | 0) * w;
     for (let xx = 0; xx < W; xx++, i += 4, j++) {
       const r = p[i], g = p[i + 1], b = p[i + 2];
+      const sum = r + g + b;
+      const c = ry + ((xx / k) | 0);
+      Ls[c] += sum; Ln[c]++;
+      const lr = RefL[c], lFull = lr * 0.8, lKeep = lr * 0.68, lDark = lr * 0.22;
       const m = r > b ? r : b;
       if (g <= m) continue;
-      const sum = r + g + b;
       const d = Math.hypot(r / sum - mr, g / sum - mg);
       if (d >= spill) continue; // vert d'un vêtement, loin du vert du fond : on n'y touche pas
-      // plus sombre que le vert clair du fond : vêtement ou objet vert, on le garde tel quel
+      const ac = d <= t1 ? 1 : d >= t2 ? 0 : (t2 - d) / (t2 - t1);
+      if (sum > lDark && ac > 0) B[j] = Math.round(255 * ac * Math.min(1, (sum - lDark) / (lDark * 0.6)));
+      // plus sombre que le vert clair du fond : décidé à l'étape 2 (pli/ombre du fond ou vêtement vert)
       const lf = sum >= lFull ? 1 : sum <= lKeep ? 0 : (sum - lKeep) / (lFull - lKeep);
       if (lf <= 0) continue;
-      const a = (d <= t1 ? 1 : d >= t2 ? 0 : (t2 - d) / (t2 - t1)) * lf;
+      const a = ac * lf;
       A[j] = a;
       p[i + 1] = g - (g - m) * (d < t2 ? 0.9 : 0.55) * lf; // enlève le reflet vert sur les bords des personnes
     }
   }
-  // 2) nettoyage : les traits fins restés opaques (plis, coutures du tissu) disparaissent, les personnes restent
+  // 2) plis et ombres du fond : on part du vert clair sûr et on s'étend dans le vert plus sombre de même teinte,
+  //    tant que la luminosité change en douceur (ombre, pli large, coin plus sombre). Un vêtement vert a un bord net
+  //    avec le fond : l'extension s'arrête là. Les plis fins sont ensuite bouchés (fermeture).
+  {
+    const sureF = new Float32Array(w * h), posF = new Float32Array(w * h);
+    for (let y = y0; y < y1; y++) for (let xx = 0; xx < W; xx++) {
+      const j = y * W + xx, c = ((y / k) | 0) * w + ((xx / k) | 0);
+      sureF[c] += A[j]; posF[c] += B[j] / 255;
+    }
+    const L = new Float32Array(w * h), state = new Uint8Array(w * h); // 0 rien, 1 possible, 2 fond
+    for (let c = 0; c < w * h; c++) {
+      if (!Ln[c]) continue;
+      L[c] = Ls[c] / Ln[c];
+      if (sureF[c] / Ln[c] > 0.85) state[c] = 2; else if (posF[c] / Ln[c] > 0.6) state[c] = 1;
+    }
+    // luminosité adoucie (flou) : un bord net (vêtement) reste une forte marche, une ombre reste une pente douce
+    const rb = Math.max(1, Math.round(Math.max(w, h) / 400));
+    const blur = (src, dst, horiz) => {
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        let s = 0, n = 0;
+        for (let t = -rb; t <= rb; t++) {
+          const xx = horiz ? x + t : x, yy = horiz ? y : y + t;
+          if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+          const c = yy * w + xx; if (!Ln[c]) continue; s += src[c]; n++;
+        }
+        dst[y * w + x] = n ? s / n : src[y * w + x];
+      }
+    };
+    const Lt = new Float32Array(w * h);
+    blur(L, Lt, true); blur(Lt, L, false);
+    const delta = lMed * 0.02; // variation de luminosité admise d'une case à la voisine
+    // points de départ : vert clair sûr, assez lumineux, et pas un point isolé (un pull peut avoir quelques pixels clairs)
+    {
+      const seed = new Uint8Array(w * h);
+      for (let c = 0; c < w * h; c++) if (state[c] === 2 && L[c] >= RefL[c] * 0.8) seed[c] = 1;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const c = y * w + x;
+        if (state[c] !== 2) continue;
+        let ok = seed[c];
+        for (let t = 1; ok && t <= 2; t++) ok = (x < t || seed[c - t]) && (x + t >= w || seed[c + t]) && (y < t || seed[c - t * w]) && (y + t >= h || seed[c + t * w]);
+        if (!ok) state[c] = 1;
+      }
+    }
+    const q = new Int32Array(w * h); let qh = 0, qt = 0;
+    for (let c = 0; c < w * h; c++) if (state[c] === 2) q[qt++] = c;
+    while (qh < qt) {
+      const c = q[qh++], x = c % w;
+      const nb = [x > 0 ? c - 1 : -1, x < w - 1 ? c + 1 : -1, c >= w ? c - w : -1, c + w < w * h ? c + w : -1];
+      for (const n of nb) if (n >= 0 && state[n] === 1 && Math.abs(L[n] - L[c]) <= delta * RefL[c] / lMed) { state[n] = 2; q[qt++] = n; }
+    }
+    // fermeture : bouche les plis fins (moins de ~2,5 % de la largeur) au milieu du fond
+    const R = Math.max(2, Math.round(Math.max(w, h) * 0.012));
+    let G = new Uint8Array(w * h), T2 = new Uint8Array(w * h);
+    for (let c = 0; c < w * h; c++) G[c] = state[c] === 2 ? 1 : 0;
+    const morph = (dil) => {
+      for (let r = 0; r < R; r++) {
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const c = y * w + x, a1 = x > 0 ? G[c - 1] : G[c], a2 = x < w - 1 ? G[c + 1] : G[c]; T2[c] = dil ? (G[c] | a1 | a2) : (G[c] & a1 & a2); }
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const c = y * w + x, a1 = y > 0 ? T2[c - w] : T2[c], a2 = y < h - 1 ? T2[c + w] : T2[c]; G[c] = dil ? (T2[c] | a1 | a2) : (T2[c] & a1 & a2); }
+      }
+    };
+    morph(true); morph(false);
+    for (let c = 0; c < w * h; c++) if (state[c] === 1 && G[c]) state[c] = 2;
+    // les pixels « possibles » des cases reconnues comme fond passent en fond
+    for (let y = y0; y < y1; y++) {
+      let i = y * W * 4, j = y * W;
+      const ry = ((y / k) | 0) * w;
+      for (let xx = 0; xx < W; xx++, i += 4, j++) {
+        const sc = state[ry + ((xx / k) | 0)];
+        if (sc === 1 && A[j] > 0) { A[j] = 0; continue; } // vert plus sombre, pas relié au fond : vêtement, on n'y touche pas
+        if (!B[j] || sc !== 2) continue;
+        const a = B[j] / 255;
+        if (a <= A[j]) continue;
+        A[j] = a;
+        const r = p[i], b = p[i + 2], m = r > b ? r : b;
+        if (p[i + 1] > m) p[i + 1] = m + (p[i + 1] - m) * 0.1;
+      }
+    }
+  }
+  // 3) nettoyage : les traits fins restés opaques (plis, coutures du tissu) disparaissent, les personnes restent
   //    (fait sur une copie réduite de la transparence, pour rester rapide sur les grandes photos)
-  const k = Math.max(1, Math.floor(Math.max(W, H) / 1200));
-  const w = Math.ceil(W / k), h = Math.ceil(H / k);
   const O = new Float32Array(w * h), T = new Float32Array(w * h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     let sum = 0, n = 0;
@@ -303,7 +444,7 @@ function bgKeyAuto(photo, scene, W, H, y0, y1, st, alpha) {
     const top = O[y0b * w + x0] * (1 - tx) + O[y0b * w + x1] * tx, bot = O[y1b * w + x0] * (1 - tx) + O[y1b * w + x1] * tx;
     return top * (1 - ty) + bot * ty;
   };
-  // 3) pose du décor
+  // 4) pose du décor
   for (let y = y0; y < y1; y++) {
     let i = y * W * 4, j = y * W;
     for (let xx = 0; xx < W; xx++, i += 4, j++) {
